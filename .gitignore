@@ -1,0 +1,33 @@
+# OS
+.DS_Store*
+Thumbs.db
+Desktop.ini
+*~
+
+# npm
+node_modules
+package-lock.json
+pnpm-lock.yaml
+
+# Logs
+logs
+*.log
+
+# Cobertura
+coverage
+
+# Compilado
+/dist
+
+# Ambiente: lleva las claves del OAuth, la llave de cifrado y las URL por ambiente
+.env.development
+.env.local
+.env.localhost
+.vscode
+
+# swagger
+swagger/swagger.json
+
+# Datos de las pruebas: credenciales de los usuarios de prueba y corridas guardadas
+datos/usuarios*.csv
+datos/corridas/

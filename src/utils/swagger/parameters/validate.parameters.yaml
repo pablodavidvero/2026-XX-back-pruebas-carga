@@ -1,0 +1,19 @@
+parameters:
+  authorizationHeader:
+    in: header
+    name: authorization
+    description: Token del OAuth con el prefijo Bearer (Bearer eyJ...).
+    required: true
+    type: string
+  systemHeader:
+    in: header
+    name: system
+    description: Tag del sistema con el que se emitió el token.
+    required: false
+    type: string
+
+securityDefinitions:
+  Bearer:
+    type: apiKey
+    name: authorization
+    in: header

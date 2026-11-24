@@ -1,0 +1,22 @@
+echo "Verificando tipos con TypeScript..."
+npx tsc --noEmit
+if [ $? -ne 0 ]; then
+  echo "❌ Error de tipos. Commit cancelado."
+  exit 1
+fi
+
+echo "Ejecutando lint (incluye las reglas de SonarQube del pipeline)..."
+npx eslint .
+if [ $? -ne 0 ]; then
+  echo "❌ El lint encontró errores. Commit cancelado."
+  exit 1
+fi
+
+echo "Ejecutando tests..."
+npx jest --bail --passWithNoTests
+if [ $? -ne 0 ]; then
+  echo "❌ Tests fallaron. Commit cancelado."
+  exit 1
+fi
+
+echo "✅ Tipos, lint y tests OK. Procediendo con el commit..."

@@ -1,0 +1,13 @@
+include:
+  - project: 'sift-cd-projects/$CD_PROJECT_NAME'
+    ref: $TAG_CICD_DATACENTER
+    file: 'release-props.yaml'
+    rules:
+    - if: $CI_COMMIT_REF_PROTECTED == "true"
+    - when: never
+  - project: 'sift-templates/2023-87-template-cd-project'
+    file: '/cicd-templates/mc-js-gitlab-ci-test.yaml'
+    rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+    - if: $CI_COMMIT_REF_PROTECTED == "true"
+    - when: never

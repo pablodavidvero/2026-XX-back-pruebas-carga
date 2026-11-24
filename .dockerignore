@@ -1,0 +1,17 @@
+node_modules
+Dockerfile
+.gitlab-ci.yml
+.env.development
+dist
+.git
+.husky
+.gitignore
+.prettierignore
+.prettierrc
+*.log
+.vscode
+.DS_Store
+*.md
+coverage
+tests
+__tests__/

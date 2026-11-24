@@ -1,0 +1,23 @@
+definitions:
+  ErrorResponse:
+    type: object
+    properties:
+      valid:
+        type: boolean
+        example: false
+      msg:
+        type: string
+        description: Mensaje para la persona usuaria.
+      code:
+        type: string
+        description: Código que distingue casos con el mismo status (p. ej. ROL_NO_ASIGNADO).
+  SuccessResponse:
+    type: object
+    properties:
+      valid:
+        type: boolean
+        example: true
+      msg:
+        type: string
+      data:
+        type: object
