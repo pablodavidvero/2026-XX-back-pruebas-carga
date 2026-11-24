@@ -51,6 +51,21 @@ export interface Escenario<C = unknown> {
      * al SSO con un usuario de prueba. Devuelve un resumen de lo que hizo.
      */
     reiniciar?(ambiente: Ambiente, usuario: UsuarioPrueba): Promise<string>;
+    /** Cómo está el módulo ahora mismo (p. ej. si la convocatoria recibe solicitudes), con un usuario de prueba. */
+    consultarEstado?(ambiente: Ambiente, usuario: UsuarioPrueba): Promise<EstadoModulo>;
+}
+
+export type TonoEstado = 'exito' | 'info' | 'alerta' | 'error' | 'neutro';
+
+/** Estado del módulo tal como lo muestra el frontend antes de lanzar una corrida; cada escenario lo arma desde su API. */
+export interface EstadoModulo {
+    titulo: string;
+    situacion: { codigo: string; texto: string; tono: TonoEstado };
+    /** El módulo aceptaría ahora el proceso que prueba el escenario. */
+    listoParaCorrida: boolean;
+    /** Hora del servidor del módulo al responder, en su zona. */
+    consultadoEn: string;
+    detalles: { etiqueta: string; valor: string }[];
 }
 
 /** Mezcla por defecto del escenario, a partir de sus variantes. */

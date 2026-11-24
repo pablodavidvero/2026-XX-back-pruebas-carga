@@ -21,6 +21,9 @@ export const errorMessages = {
         `El usuario de prueba ${usuario} no tiene ningún rol en el sistema; el reinicio necesita uno para que el módulo lo acepte.`,
     REINICIO_RECHAZADO: (modulo: string, status: number, detalle: string) =>
         `El módulo ${modulo} no aceptó el reinicio (${status}): ${detalle}`,
+    ESTADO_NO_DISPONIBLE: (modulo: string) => `El módulo ${modulo} todavía no expone la consulta de su estado.`,
+    ESTADO_NO_OBTENIDO: (modulo: string, status: number, detalle: string) =>
+        `No fue posible consultar el estado del módulo ${modulo} (${status}): ${detalle}`,
     VARIANTE_DESCONOCIDA: (variante: string) => `La variante ${variante} no existe en este escenario.`,
 } as const;
 
@@ -36,4 +39,5 @@ export const codigosError = {
     REINICIO_NO_DISPONIBLE: 'REINICIO_NO_DISPONIBLE',
     REINICIO_NO_HABILITADO: 'REINICIO_NO_HABILITADO',
     REINICIO_RECHAZADO: 'REINICIO_RECHAZADO',
+    ESTADO_NO_DISPONIBLE: 'ESTADO_NO_DISPONIBLE',
 } as const;

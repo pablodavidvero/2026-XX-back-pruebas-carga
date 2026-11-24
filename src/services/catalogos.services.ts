@@ -20,6 +20,7 @@ export const listarEscenarios = () =>
         validacion: escenario.validacion ?? null,
         reinicioDisponible: typeof escenario.reiniciar === 'function',
         reinicioManual: escenario.reinicioManual ?? null,
+        estadoDisponible: typeof escenario.consultarEstado === 'function',
         /** Ambientes donde este escenario puede correr: tienen la URL de su módulo. */
         ambientes: config.ambientes.filter((ambiente) => ambiente.urlsModulos[escenario.modulo.id]).map((ambiente) => ambiente.id),
     }));

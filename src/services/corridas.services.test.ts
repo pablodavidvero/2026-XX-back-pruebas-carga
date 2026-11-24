@@ -7,7 +7,7 @@ import * as ejecutor from '../motor/ejecutor';
 import { config } from '../utils/constants/config/config';
 import { ErrorHttp } from '../utils/functions/errorHttp';
 import { listarAmbientes, listarEscenarios } from './catalogos.services';
-import { iniciarCorrida, listarCorridasResumidas, obtenerCorrida, reiniciarEscenario, reporteDeCorrida } from './corridas.services';
+import { estadoEscenario, iniciarCorrida, listarCorridasResumidas, obtenerCorrida, reiniciarEscenario, reporteDeCorrida } from './corridas.services';
 
 jest.mock('../motor/ejecutor');
 
@@ -94,6 +94,7 @@ describe('corridas', () => {
             id: 'prueba',
             mezclaPorDefecto: [{ variante: 'A', peso: 70 }, { variante: 'B', peso: 30 }],
             reinicioDisponible: false,
+            estadoDisponible: false,
             reinicioManual: 'Correr el script.',
             ambientes: ['DE'],
         });
@@ -190,5 +191,14 @@ describe('corridas', () => {
         // Entra con el primer usuario de prueba del ambiente.
         expect(escenarioPrueba.reiniciar).toHaveBeenCalledWith(expect.objectContaining({ id: 'DE' }), { usuario: '111', clave: 'c1' });
         delete escenarioPrueba.reiniciar;
+    });
+
+    it('el estado responde 501 mientras el módulo no lo exponga, y lo consulta con el primer usuario cuando sí', async () => {
+        await expect(estadoEscenario('prueba', 'DE')).rejects.toThrow(expect.objectContaining({ status: 501 }));
+        const estado = { titulo: 'T', situacion: { codigo: 'OK', texto: 'Listo', tono: 'exito' as const }, listoParaCorrida: true, consultadoEn: 'x', detalles: [] };
+        escenarioPrueba.consultarEstado = jest.fn(async () => estado);
+        await expect(estadoEscenario('prueba', 'DE')).resolves.toEqual(estado);
+        expect(escenarioPrueba.consultarEstado).toHaveBeenCalledWith(expect.objectContaining({ id: 'DE' }), { usuario: '111', clave: 'c1' });
+        delete escenarioPrueba.consultarEstado;
     });
 });

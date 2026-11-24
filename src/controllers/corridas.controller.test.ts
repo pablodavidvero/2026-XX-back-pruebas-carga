@@ -88,6 +88,16 @@ describe('corridas.controller', () => {
         expect(corridas.reiniciarEscenario).toHaveBeenCalledWith('e', 'DE');
     });
 
+    it('GET /escenarios/:id/estado consulta el estado con el ambiente de la consulta y exige el ambiente', async () => {
+        const estado = { titulo: 'T', situacion: { codigo: 'OK', texto: 'Listo', tono: 'exito' }, listoParaCorrida: true, consultadoEn: 'x', detalles: [] };
+        jest.mocked(corridas.estadoEscenario).mockResolvedValue(estado as never);
+        const respuesta = await request(app).get('/escenarios/e/estado?ambiente=DE');
+        expect(respuesta.status).toBe(200);
+        expect(respuesta.body.data).toEqual({ estado });
+        expect(corridas.estadoEscenario).toHaveBeenCalledWith('e', 'DE');
+        expect((await request(app).get('/escenarios/e/estado')).status).toBe(400);
+    });
+
     it('un error inesperado responde 500 sin el detalle interno', async () => {
         jest.mocked(catalogos.listarEscenarios).mockImplementation(() => {
             throw new Error('detalle interno SQL');

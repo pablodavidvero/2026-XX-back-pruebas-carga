@@ -3,6 +3,7 @@ import Joi from 'joi';
 
 import { listarAmbientes, listarEscenarios } from '../services/catalogos.services';
 import {
+    estadoEscenario,
     idCorridaEnCurso,
     iniciarCorrida,
     listarCorridasResumidas,
@@ -56,4 +57,9 @@ export const reiniciarEscenarioController = controlador(async (req: Request) => 
     const { id, ambiente } = validar(validaciones.reiniciarEscenario, { ...req.params, ...req.body });
     const resumen = await reiniciarEscenario(id, ambiente);
     return responsesServicesSuccess({ resumen }, `${successMessages.ESCENARIO_REINICIADO} ${resumen}`);
+});
+
+export const estadoEscenarioController = controlador(async (req: Request) => {
+    const { id, ambiente } = validar(validaciones.estadoEscenario, { ...req.params, ...req.query });
+    return responsesServicesSuccess({ estado: await estadoEscenario(id, ambiente) });
 });

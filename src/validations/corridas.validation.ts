@@ -29,3 +29,8 @@ export const reiniciarEscenario = Joi.object({
     id: identificador.required().label('escenario'),
     ambiente: identificador.required().label('ambiente'),
 });
+
+export const estadoEscenario = Joi.object({
+    id: identificador.required().label('escenario'),
+    ambiente: identificador.required().label('ambiente'),
+});

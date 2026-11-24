@@ -1,6 +1,7 @@
 import type { Ambiente } from '../../utils/constants/config/config';
 import type { Escenario, Opciones } from '../tipos';
 import { ContextoRetiro, ejecutarSolicitante, generarPdf, VARIANTES_RETIRO } from './flujo';
+import { consultarEstadoRetiroVoluntario } from './estado';
 import { reiniciarRetiroVoluntario } from './reinicio';
 
 /*
@@ -49,4 +50,7 @@ export const registroSolicitudRetiro: Escenario<ContextoRetiro> = {
 
     /** `POST /pruebas/reinicio-escenario` del módulo, que solo existe en local y DE. */
     reiniciar: reiniciarRetiroVoluntario,
+
+    /** `GET /solicitante/estado-convocatoria` del módulo: si la convocatoria recibe solicitudes ahora. */
+    consultarEstado: consultarEstadoRetiroVoluntario,
 };

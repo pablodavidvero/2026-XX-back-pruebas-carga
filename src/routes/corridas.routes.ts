@@ -3,6 +3,7 @@ import { Router } from 'express';
 import {
     ambientesController,
     escenariosController,
+    estadoEscenarioController,
     iniciarCorridaController,
     listarCorridasController,
     obtenerCorridaController,
@@ -58,6 +59,35 @@ router.get('/escenarios', escenariosController);
  *       501: { description: El módulo no expone el reinicio }
  */
 router.post('/escenarios/:id/reinicio', reiniciarEscenarioController);
+
+/**
+ * @swagger
+ * /escenarios/{id}/estado:
+ *   get:
+ *     summary: Estado actual del módulo del escenario en un ambiente
+ *     description: >
+ *       Lo que el propio módulo informa de su estado (p. ej. si la convocatoria recibe solicitudes, su
+ *       período y la hora de su servidor), consultado con el primer usuario de prueba del ambiente.
+ *       Sirve para saber si hace falta reiniciar antes de lanzar la corrida.
+ *     tags: [ESCENARIOS]
+ *     security: [{ Bearer: [] }]
+ *     parameters:
+ *       - $ref: '#/parameters/authorizationHeader'
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         type: string
+ *       - in: query
+ *         name: ambiente
+ *         required: true
+ *         type: string
+ *     responses:
+ *       200: { description: "{ estado: { titulo, situacion, listoParaCorrida, consultadoEn, detalles } }" }
+ *       404: { description: Escenario o ambiente no encontrado }
+ *       501: { description: El módulo no expone la consulta de su estado }
+ *       502: { description: El módulo no respondió el estado }
+ */
+router.get('/escenarios/:id/estado', estadoEscenarioController);
 
 /**
  * @swagger
