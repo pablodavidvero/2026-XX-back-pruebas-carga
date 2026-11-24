@@ -38,6 +38,7 @@
     "typescript-eslint": "^8.46.0"
   },
   "resolutions": {
+    "axios": "1.12.2",
     "string-width-cjs": "5.1.1",
     "strip-ansi-cjs": "8.0.0",
     "wrap-ansi-cjs": "8.0.0",
