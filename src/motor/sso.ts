@@ -61,5 +61,7 @@ export const iniciarSesion = async (ambiente: Ambiente, usuario: UsuarioPrueba):
         user?: { id?: string; info?: { cui?: string } };
     };
     if (!token.accessToken) throw new Error(`El token de ${usuario.usuario} no trae accessToken.`);
-    return { accessToken: token.accessToken, cui: String(token.user?.info?.cui ?? token.user?.id ?? '') };
+    // El header `cui` lleva el del propietario del token (`user.id`), que es el que el SSO coteja al validar;
+    // los backends mapean por su cuenta los usuarios de prueba a la persona real.
+    return { accessToken: token.accessToken, cui: String(token.user?.id ?? token.user?.info?.cui ?? '') };
 };
