@@ -1,5 +1,5 @@
 import type { SesionUsuario } from '../motor/sesionUsuario';
-import type { PesoVariante } from '../motor/tipos';
+import type { PesoVariante, UsuarioPrueba } from '../motor/tipos';
 import type { Ambiente } from '../utils/constants/config/config';
 
 /*
@@ -46,8 +46,11 @@ export interface Escenario<C = unknown> {
     reinicioManual?: string;
     preparar(ambiente: Ambiente, opciones: Opciones): Promise<C>;
     ejecutarUsuario(sesion: SesionUsuario, contexto: C): Promise<void>;
-    /** Deja el módulo listo para otra corrida, a través de su propia API. */
-    reiniciar?(ambiente: Ambiente): Promise<void>;
+    /**
+     * Deja el módulo listo para otra corrida, a través de su propia API, entrando
+     * al SSO con un usuario de prueba. Devuelve un resumen de lo que hizo.
+     */
+    reiniciar?(ambiente: Ambiente, usuario: UsuarioPrueba): Promise<string>;
 }
 
 /** Mezcla por defecto del escenario, a partir de sus variantes. */

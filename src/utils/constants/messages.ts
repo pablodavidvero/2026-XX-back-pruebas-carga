@@ -15,6 +15,12 @@ export const errorMessages = {
         `Solo hay ${disponibles} usuarios de prueba disponibles para esta corrida.`,
     REINICIO_NO_DISPONIBLE: (modulo: string) =>
         `El módulo ${modulo} todavía no expone el reinicio de su escenario. Ejecute el script de reinicio indicado en su documentación.`,
+    REINICIO_NO_HABILITADO: (modulo: string, motivos: string[]) =>
+        `El módulo ${modulo} no permite reiniciar el escenario en este ambiente: ${motivos.join(' ')}`,
+    REINICIO_SIN_ROL: (usuario: string) =>
+        `El usuario de prueba ${usuario} no tiene ningún rol en el sistema; el reinicio necesita uno para que el módulo lo acepte.`,
+    REINICIO_RECHAZADO: (modulo: string, status: number, detalle: string) =>
+        `El módulo ${modulo} no aceptó el reinicio (${status}): ${detalle}`,
     VARIANTE_DESCONOCIDA: (variante: string) => `La variante ${variante} no existe en este escenario.`,
 } as const;
 
@@ -28,4 +34,6 @@ export const successMessages = {
 export const codigosError = {
     CORRIDA_EN_CURSO: 'CORRIDA_EN_CURSO',
     REINICIO_NO_DISPONIBLE: 'REINICIO_NO_DISPONIBLE',
+    REINICIO_NO_HABILITADO: 'REINICIO_NO_HABILITADO',
+    REINICIO_RECHAZADO: 'REINICIO_RECHAZADO',
 } as const;

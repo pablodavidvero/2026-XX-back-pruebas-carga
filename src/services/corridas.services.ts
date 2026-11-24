@@ -155,13 +155,18 @@ export const reporteDeCorrida = (id: string): string => {
     });
 };
 
-/** Deja el módulo listo para otra corrida, con la API que el propio módulo expone. */
-export const reiniciarEscenario = async (idEscenario: string, idAmbiente: string): Promise<void> => {
+/**
+ * Deja el módulo listo para otra corrida, con la API que el propio módulo
+ * expone, entrando con el primer usuario de prueba del ambiente. Devuelve el
+ * resumen que da el escenario.
+ */
+export const reiniciarEscenario = async (idEscenario: string, idAmbiente: string): Promise<string> => {
     const escenario = obtenerEscenario(idEscenario);
     const ambiente = buscarAmbiente(idAmbiente);
     urlDelModulo(escenario, ambiente);
     if (!escenario.reiniciar) {
         throw new ErrorHttp(501, errorMessages.REINICIO_NO_DISPONIBLE(escenario.modulo.nombre), codigosError.REINICIO_NO_DISPONIBLE);
     }
-    await escenario.reiniciar(ambiente);
+    const [usuario] = usuariosParaLaCorrida(ambiente, 1);
+    return escenario.reiniciar(ambiente, usuario);
 };

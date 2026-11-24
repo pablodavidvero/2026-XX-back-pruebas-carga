@@ -1,0 +1,89 @@
+import { iniciarSesion } from '../../motor/sso';
+import type { Ambiente } from '../../utils/constants/config/config';
+import { CONFIRMACION_REINICIO, reiniciarRetiroVoluntario } from './reinicio';
+
+jest.mock('../../motor/sso', () => ({ iniciarSesion: jest.fn() }));
+
+const ambiente: Ambiente = {
+    id: 'DE',
+    nombre: 'Desarrollo',
+    urlOauth: 'https://sso-de.mp.gob.gt/oauth',
+    oauthSystem: '8urA',
+    oauthUsuario: 'oauth_x',
+    oauthClave: 'clave_x',
+    cryptoKey: 'frase',
+    urlsModulos: { RETIRO_VOLUNTARIO: 'https://acciones-de.mp.gob.gt' },
+};
+const usuario = { usuario: '1111111111198', clave: 'c' };
+const url = 'https://acciones-de.mp.gob.gt/retiro-voluntario/pruebas/reinicio-escenario';
+
+const respuesta = (status: number, cuerpo: unknown) =>
+    ({ status, json: async () => cuerpo }) as unknown as Response;
+const estadoOk = respuesta(200, { valid: true, data: { habilitado: true, motivos: [] } });
+
+const fetchMock = jest.fn<Promise<Response>, [string | URL | Request, RequestInit?]>();
+
+beforeEach(() => {
+    jest.clearAllMocks();
+    global.fetch = fetchMock as unknown as typeof fetch;
+    jest.mocked(iniciarSesion).mockResolvedValue({ accessToken: 'tok', cui: '1111111111198', rol: 'rolX' });
+});
+
+describe('reiniciarRetiroVoluntario', () => {
+    it('entra con el usuario de prueba, consulta el estado y reinicia con la confirmación exacta', async () => {
+        fetchMock.mockResolvedValueOnce(estadoOk).mockResolvedValueOnce(
+            respuesta(200, {
+                valid: true,
+                data: {
+                    convocatoria: { anio: 2026, reabierta: true, periodo: { inicio: '2026-11-24T09:55', fin: '2026-11-24T12:00' } },
+                    solicitudesAnuladas: 5,
+                    personas: ['1', '2', '3', '4', '5'],
+                },
+            })
+        );
+
+        const resumen = await reiniciarRetiroVoluntario(ambiente, usuario);
+
+        expect(iniciarSesion).toHaveBeenCalledWith(ambiente, usuario);
+        expect(resumen).toBe('Convocatoria 2026 reabierta: 5 solicitudes anuladas de 5 personas; registro abierto de 2026-11-24 09:55 a 2026-11-24 12:00.');
+        const [urlEstado, initEstado] = fetchMock.mock.calls[0];
+        expect(urlEstado).toBe(url);
+        expect(initEstado?.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer tok', cui: '1111111111198', system: '8urA', rol: 'rolX' }));
+        const [, initReinicio] = fetchMock.mock.calls[1];
+        expect(initReinicio?.method).toBe('POST');
+        expect(JSON.parse(String(initReinicio?.body))).toEqual({ alcance: 'TODAS', minutosInicio: -5, minutosFin: 120, confirmacion: CONFIRMACION_REINICIO });
+    });
+
+    it('no reinicia si el usuario de prueba no tiene rol', async () => {
+        jest.mocked(iniciarSesion).mockResolvedValue({ accessToken: 'tok', cui: '1', rol: null });
+        await expect(reiniciarRetiroVoluntario(ambiente, usuario)).rejects.toMatchObject({ status: 409 });
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('explica los motivos cuando el módulo no permite reiniciar en el ambiente', async () => {
+        fetchMock.mockResolvedValueOnce(respuesta(200, { valid: true, data: { habilitado: false, motivos: ['NODE_ENV no es development.'] } }));
+        await expect(reiniciarRetiroVoluntario(ambiente, usuario)).rejects.toMatchObject({
+            status: 409,
+            code: 'REINICIO_NO_HABILITADO',
+            message: expect.stringContaining('NODE_ENV no es development.'),
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('informa el rechazo del módulo con su status y mensaje', async () => {
+        fetchMock.mockResolvedValueOnce(respuesta(501, { valid: false, msg: 'Esta funcionalidad todavía no está disponible.' }));
+        await expect(reiniciarRetiroVoluntario(ambiente, usuario)).rejects.toMatchObject({
+            status: 502,
+            code: 'REINICIO_RECHAZADO',
+            message: expect.stringContaining('(501): Esta funcionalidad todavía no está disponible.'),
+        });
+
+        fetchMock.mockResolvedValueOnce(estadoOk).mockResolvedValueOnce(respuesta(409, { valid: false, msg: 'Más solicitudes que el tope.' }));
+        await expect(reiniciarRetiroVoluntario(ambiente, usuario)).rejects.toMatchObject({ status: 502, message: expect.stringContaining('(409)') });
+    });
+
+    it('tolera una respuesta sin cuerpo JSON', async () => {
+        fetchMock.mockResolvedValueOnce({ status: 500, json: async () => { throw new Error('html'); } } as unknown as Response);
+        await expect(reiniciarRetiroVoluntario(ambiente, usuario)).rejects.toMatchObject({ message: expect.stringContaining('sin detalle') });
+    });
+});

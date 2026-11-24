@@ -13,6 +13,8 @@ import type { UsuarioPrueba } from './tipos';
 export interface Sesion {
     accessToken: string;
     cui: string;
+    /** Tag del primer rol que el token trae para el sistema emisor; null si no tiene ninguno. */
+    rol: string | null;
 }
 
 const TIMEOUT_MS = 30_000;
@@ -58,10 +60,11 @@ export const iniciarSesion = async (ambiente: Ambiente, usuario: UsuarioPrueba):
 
     const token = JSON.parse(descifrarCryptoJs(cuerpo.token, ambiente.cryptoKey)) as {
         accessToken?: string;
-        user?: { id?: string; info?: { cui?: string } };
+        user?: { id?: string; info?: { cui?: string; system?: { rol?: { tagRol?: string }[] } } };
     };
     if (!token.accessToken) throw new Error(`El token de ${usuario.usuario} no trae accessToken.`);
     // El header `cui` lleva el del propietario del token (`user.id`), que es el que el SSO coteja al validar;
     // los backends mapean por su cuenta los usuarios de prueba a la persona real.
-    return { accessToken: token.accessToken, cui: String(token.user?.id ?? token.user?.info?.cui ?? '') };
+    const rol = token.user?.info?.system?.rol?.find((candidato) => candidato?.tagRol)?.tagRol ?? null;
+    return { accessToken: token.accessToken, cui: String(token.user?.id ?? token.user?.info?.cui ?? ''), rol };
 };

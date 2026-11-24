@@ -54,6 +54,6 @@ export const reporteCorridaController = async (req: Request, res: Response, next
 
 export const reiniciarEscenarioController = controlador(async (req: Request) => {
     const { id, ambiente } = validar(validaciones.reiniciarEscenario, { ...req.params, ...req.body });
-    await reiniciarEscenario(id, ambiente);
-    return responsesServicesSuccess({}, successMessages.ESCENARIO_REINICIADO);
+    const resumen = await reiniciarEscenario(id, ambiente);
+    return responsesServicesSuccess({ resumen }, `${successMessages.ESCENARIO_REINICIADO} ${resumen}`);
 });

@@ -54,7 +54,7 @@ describe('iniciarSesion', () => {
 
         const sesion = await iniciarSesion(ambiente, { usuario: '111', clave: 'c' });
 
-        expect(sesion).toEqual({ accessToken: 'tok-1', cui: '111' });
+        expect(sesion).toEqual({ accessToken: 'tok-1', cui: '111', rol: null });
         const [url, init] = fetchMock.mock.calls[0];
         expect(url).toBe('https://sso-de.mp.gob.gt/oauth/user/token');
         const headers = init?.headers as Record<string, string>;

@@ -82,7 +82,7 @@ describe('corridas.controller', () => {
     });
 
     it('POST /escenarios/:id/reinicio llama al servicio con el ambiente del cuerpo', async () => {
-        jest.mocked(corridas.reiniciarEscenario).mockResolvedValue(undefined);
+        jest.mocked(corridas.reiniciarEscenario).mockResolvedValue('Convocatoria 2026: 3 solicitudes anuladas.');
         const respuesta = await request(app).post('/escenarios/e/reinicio').send({ ambiente: 'DE' });
         expect(respuesta.status).toBe(200);
         expect(corridas.reiniciarEscenario).toHaveBeenCalledWith('e', 'DE');

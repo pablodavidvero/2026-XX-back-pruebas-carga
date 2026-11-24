@@ -1,6 +1,7 @@
 import type { Ambiente } from '../../utils/constants/config/config';
 import type { Escenario, Opciones } from '../tipos';
 import { ContextoRetiro, ejecutarSolicitante, generarPdf, VARIANTES_RETIRO } from './flujo';
+import { reiniciarRetiroVoluntario } from './reinicio';
 
 /*
  * Retiro voluntario (2026-100-back-retiro-voluntario): varias personas
@@ -34,7 +35,8 @@ export const registroSolicitudRetiro: Escenario<ContextoRetiro> = {
         'Correr `scripts/validar_prueba_carga_retiro_voluntario.sql` de 2026-100-back-retiro-voluntario con `@desde_utc` igual al inicio de la corrida: ' +
         'cuadra solicitudes, correlativos, bitácora técnica y el tiempo que midió el servidor (VW_SIA_RV_TIEMPO_REGISTRO).',
     reinicioManual:
-        'Ejecutar `scripts/reiniciar_escenario_pruebas_retiro_voluntario.sql` de 2026-100-back-retiro-voluntario con ' +
+        'Si el módulo no permite el reinicio por API en el ambiente, ejecutar ' +
+        '`scripts/reiniciar_escenario_pruebas_retiro_voluntario.sql` de 2026-100-back-retiro-voluntario con ' +
         '@todas_las_personas = 1, @minutos_inicio = -5 y @confirmar = 1.',
 
     async preparar(ambiente: Ambiente, opciones: Opciones): Promise<ContextoRetiro> {
@@ -44,4 +46,7 @@ export const registroSolicitudRetiro: Escenario<ContextoRetiro> = {
     },
 
     ejecutarUsuario: ejecutarSolicitante,
+
+    /** `POST /pruebas/reinicio-escenario` del módulo, que solo existe en local y DE. */
+    reiniciar: reiniciarRetiroVoluntario,
 };

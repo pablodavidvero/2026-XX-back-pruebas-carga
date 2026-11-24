@@ -26,7 +26,7 @@ describe('crearSesionUsuario', () => {
     beforeEach(() => {
         mediciones = [];
         global.fetch = fetchMock as unknown as typeof fetch;
-        jest.mocked(sso.iniciarSesion).mockResolvedValue({ accessToken: 'tok', cui: '111' });
+        jest.mocked(sso.iniciarSesion).mockResolvedValue({ accessToken: 'tok', cui: '111', rol: null });
     });
 
     it('anota el login y arma las cabeceras del portal en cada llamada', async () => {
