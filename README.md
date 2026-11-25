@@ -57,7 +57,8 @@ También se puede correr sin servidor: `yarn corrida --escenario retiro-voluntar
 2. Registrarlo en `src/escenarios/index.ts`.
 3. Agregar la URL de su backend en `.env` por ambiente: `DE_URL_<MODULO>`.
 4. Cuando el módulo exponga una API de reinicio (solo en desarrollo, protegida
-   por rol), implementar `reiniciar`. Mientras, documentar el procedimiento en
+   por sus propios candados), implementar `reiniciar`. Retiro voluntario no pide
+   rol: acepta el token de un usuario de prueba o de un responsable de las pruebas. Mientras, documentar el procedimiento en
    `reinicioManual`.
 
 El reinicio nunca se hace con SQL desde aquí: la herramienta no modifica datos

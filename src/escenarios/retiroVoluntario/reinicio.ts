@@ -8,7 +8,8 @@ import type { OpcionesReinicio } from '../tipos';
 /*
  * Reinicio del escenario por la API del módulo (`/pruebas/reinicio-escenario`
  * de 2026-100-back-retiro-voluntario), que solo existe en local y DE. Se entra
- * al SSO con un usuario de prueba y se manda su rol: el módulo exige uno. Antes
+ * al SSO con un usuario de prueba; el módulo no pide rol, solo que el token sea
+ * de un usuario de prueba o de un responsable de las pruebas. Antes
  * de reiniciar se consulta si el ambiente lo permite, para explicar el motivo
  * en lugar de un rechazo seco.
  */
@@ -55,14 +56,12 @@ export const reiniciarRetiroVoluntario = async (
     opciones: OpcionesReinicio = OPCIONES_REINICIO
 ): Promise<string> => {
     const sesion = await iniciarSesion(ambiente, usuario);
-    if (!sesion.rol) throw new ErrorHttp(409, errorMessages.REINICIO_SIN_ROL(usuario.usuario));
 
     const url = `${ambiente.urlsModulos.RETIRO_VOLUNTARIO}/retiro-voluntario/pruebas/reinicio-escenario`;
     const headers = {
         Authorization: `Bearer ${sesion.accessToken}`,
         cui: sesion.cui,
         system: ambiente.oauthSystem,
-        rol: sesion.rol,
         'Content-Type': 'application/json',
     };
 

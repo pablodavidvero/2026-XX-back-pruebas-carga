@@ -48,7 +48,8 @@ describe('reiniciarRetiroVoluntario', () => {
         expect(resumen).toBe('Convocatoria 2026 reabierta: 5 solicitudes anuladas de 5 personas; registro de 2026-11-24 09:55 a 2026-11-24 12:00 abierto.');
         const [urlEstado, initEstado] = fetchMock.mock.calls[0];
         expect(urlEstado).toBe(url);
-        expect(initEstado?.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer tok', cui: '1111111111198', system: '8urA', rol: 'rolX' }));
+        expect(initEstado?.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer tok', cui: '1111111111198', system: '8urA' }));
+        expect(initEstado?.headers).not.toHaveProperty('rol');
         const [, initReinicio] = fetchMock.mock.calls[1];
         expect(initReinicio?.method).toBe('POST');
         expect(JSON.parse(String(initReinicio?.body))).toEqual({
@@ -78,10 +79,13 @@ describe('reiniciarRetiroVoluntario', () => {
         expect(resumen).toBe('Convocatoria 2026 sin cambios: 3 solicitudes anuladas de 3 personas; registro de 2026-11-24 15:30 a 2026-11-24 16:00.');
     });
 
-    it('no reinicia si el usuario de prueba no tiene rol', async () => {
-        jest.mocked(iniciarSesion).mockResolvedValue({ accessToken: 'tok', cui: '1', rol: null });
-        await expect(reiniciarRetiroVoluntario(ambiente, usuario)).rejects.toMatchObject({ status: 409 });
-        expect(fetchMock).not.toHaveBeenCalled();
+    it('reinicia aunque el usuario de prueba no tenga rol: el módulo no lo pide', async () => {
+        jest.mocked(iniciarSesion).mockResolvedValue({ accessToken: 'tok', cui: '1111111111198', rol: null });
+        fetchMock
+            .mockResolvedValueOnce(respuesta(200, { valid: true, data: { habilitado: true, motivos: [] } }))
+            .mockResolvedValueOnce(respuesta(500, { valid: false, msg: 'fallo' }));
+        await expect(reiniciarRetiroVoluntario(ambiente, usuario)).rejects.toMatchObject({ code: 'REINICIO_RECHAZADO' });
+        expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('explica los motivos cuando el módulo no permite reiniciar en el ambiente', async () => {
