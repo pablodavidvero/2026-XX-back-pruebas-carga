@@ -22,6 +22,7 @@ export const errorMessages = {
     REINICIO_RECHAZADO: (modulo: string, status: number, detalle: string) =>
         `El módulo ${modulo} no aceptó el reinicio (${status}): ${detalle}`,
     ESTADO_NO_DISPONIBLE: (modulo: string) => `El módulo ${modulo} todavía no expone la consulta de su estado.`,
+    PERIODO_REINICIO_INVALIDO: 'El cierre del período debe ser posterior a la apertura.',
     ESTADO_NO_OBTENIDO: (modulo: string, status: number, detalle: string) =>
         `No fue posible consultar el estado del módulo ${modulo} (${status}): ${detalle}`,
     VARIANTE_DESCONOCIDA: (variante: string) => `La variante ${variante} no existe en este escenario.`,

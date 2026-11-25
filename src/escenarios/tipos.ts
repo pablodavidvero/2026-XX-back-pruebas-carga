@@ -44,15 +44,22 @@ export interface Escenario<C = unknown> {
     validacion?: string;
     /** Cómo se deja el módulo listo para repetir la prueba mientras no exponga `reiniciar`. */
     reinicioManual?: string;
-    preparar(ambiente: Ambiente, opciones: Opciones): Promise<C>;
+    /** Una vez por corrida; `usuario` es el primero de la corrida, por si hay que consultar el módulo. */
+    preparar(ambiente: Ambiente, opciones: Opciones, usuario: UsuarioPrueba): Promise<C>;
     ejecutarUsuario(sesion: SesionUsuario, contexto: C): Promise<void>;
     /**
      * Deja el módulo listo para otra corrida, a través de su propia API, entrando
      * al SSO con un usuario de prueba. Devuelve un resumen de lo que hizo.
      */
-    reiniciar?(ambiente: Ambiente, usuario: UsuarioPrueba): Promise<string>;
+    reiniciar?(ambiente: Ambiente, usuario: UsuarioPrueba, periodo: PeriodoReinicio): Promise<string>;
     /** Cómo está el módulo ahora mismo (p. ej. si la convocatoria recibe solicitudes), con un usuario de prueba. */
     consultarEstado?(ambiente: Ambiente, usuario: UsuarioPrueba): Promise<EstadoModulo>;
+}
+
+/** Con qué período queda el módulo al reiniciar, en minutos respecto de ahora (negativo = ya abrió). */
+export interface PeriodoReinicio {
+    minutosInicio: number;
+    minutosFin: number;
 }
 
 export type TonoEstado = 'exito' | 'info' | 'alerta' | 'error' | 'neutro';

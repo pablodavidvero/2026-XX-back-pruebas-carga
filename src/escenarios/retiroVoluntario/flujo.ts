@@ -1,5 +1,6 @@
 import type { SesionUsuario } from '../../motor/sesionUsuario';
 import type { VarianteEscenario } from '../tipos';
+import type { PeriodoLocal } from './estado';
 
 /*
  * Lo que hace una persona en la pantalla de registro del portal
@@ -13,6 +14,8 @@ export const VARIANTE = {
     ARCHIVO_RECHAZADO: 'ARCHIVO_RECHAZADO',
     RECHAZO_SERVIDOR: 'RECHAZO_SERVIDOR',
     DOBLE_ENVIO: 'DOBLE_ENVIO',
+    ANTES_DE_ABRIR: 'ANTES_DE_ABRIR',
+    DESPUES_DEL_CIERRE: 'DESPUES_DEL_CIERRE',
 } as const;
 
 export const VARIANTES_RETIRO: VarianteEscenario[] = [
@@ -41,13 +44,36 @@ export const VARIANTES_RETIRO: VarianteEscenario[] = [
         descripcion: 'Doble clic: envía el registro completo dos veces a la vez (un 201 y un 409).',
         pesoPorDefecto: 10,
     },
+    {
+        id: VARIANTE.ANTES_DE_ABRIR,
+        nombre: 'Antes de la apertura',
+        descripcion:
+            'Entra con el registro todavía cerrado e intenta enviar: el módulo lo rechaza (409). Espera la apertura y registra. ' +
+            'Requiere reiniciar con una apertura futura (minutos para la apertura > 0).',
+        pesoPorDefecto: 0,
+    },
+    {
+        id: VARIANTE.DESPUES_DEL_CIERRE,
+        nombre: 'Después del cierre',
+        descripcion:
+            'Llena el formulario, espera a que cierre el registro y envía: el módulo lo rechaza (409). ' +
+            'Conviene reiniciar con un cierre cercano (pocos minutos para el cierre).',
+        pesoPorDefecto: 0,
+    },
 ];
 
 export interface ContextoRetiro {
     /** `.../retiro-voluntario/solicitante` del ambiente. */
     urlBase: string;
     pdf: Buffer;
+    /** Apertura y cierre del registro en el reloj local; null si el módulo no tiene convocatoria. */
+    periodo: PeriodoLocal | null;
+    /** Cuánto se espera, como máximo, a que abra o cierre el registro. */
+    esperaMaximaMs: number;
 }
+
+/** El servidor decide al segundo; se deja un margen para no llegar un instante antes. */
+const MARGEN_PERIODO_MS = 3_000;
 
 interface Documento {
     idDocumento: number;
@@ -106,6 +132,22 @@ const adjuntar = async ({ sesion, url, pdf }: Formulario, documentos: Documento[
 };
 
 /**
+ * Espera a un momento del período (apertura o cierre). Si falta más que la
+ * espera máxima de la corrida no tiene sentido quedarse colgado: se avisa
+ * para reiniciar con un período más corto.
+ */
+const esperarMomento = async (sesion: SesionUsuario, instanteMs: number, esperaMaximaMs: number, que: string) => {
+    const faltaMs = instanteMs - Date.now();
+    if (faltaMs > esperaMaximaMs) {
+        throw new Error(
+            `Faltan ${Math.ceil(faltaMs / 60_000)} minutos para ${que} y la espera máxima es de ${Math.round(esperaMaximaMs / 60_000)}; ` +
+                'reinicie el escenario con un período más corto o suba la opción de espera máxima.'
+        );
+    }
+    await sesion.esperarHasta(instanteMs);
+};
+
+/**
  * La falla de la variante y su corrección: al terminar, la persona tiene
  * adjuntos los documentos obligatorios. Sin un documento obligatorio al que
  * faltarle no hay cómo fallar, y se adjunta directo.
@@ -152,9 +194,45 @@ const provocarFalla = async (formulario: Formulario, variante: string) => {
     }
 };
 
+/**
+ * Antes de la apertura: con los documentos adjuntos intenta enviar y el módulo lo rechaza
+ * (409, CONVOCATORIA_NO_RECIBE). Luego espera a que abra y sigue como
+ * cualquier registro. Si al entrar ya estaba abierto, la variante no prueba
+ * nada y se dice.
+ */
+const intentarAntesDeAbrir = async (formulario: Formulario, contexto: ContextoRetiro) => {
+    const { sesion, url, idConvocatoria, obligatorios, pdf } = formulario;
+    if (!contexto.periodo) throw new Error('El módulo no informó el período de registro; no se puede probar la apertura.');
+    if (Date.now() >= contexto.periodo.inicioMs) {
+        throw new Error('El registro ya estaba abierto al entrar; reinicie el escenario con minutos para la apertura mayores que cero.');
+    }
+    await adjuntar(formulario, obligatorios);
+    await sesion.pausa();
+    const rechazo = await sesion.llamar('Registro antes de la apertura', 'POST', url('/solicitudes'), formularioRegistro(idConvocatoria, obligatorios, pdf), [409]);
+    if (rechazo.status !== 409) throw new Error(`El registro antes de la apertura respondió ${rechazo.status}, se esperaba 409.`);
+    sesion.resultado.intentosFallidos += 1;
+    await esperarMomento(sesion, contexto.periodo.inicioMs + MARGEN_PERIODO_MS, contexto.esperaMaximaMs, 'la apertura del registro');
+};
+
+/**
+ * Después del cierre: con los documentos adjuntos espera a que cierre el registro y
+ * envía; el módulo lo rechaza (409). Ese rechazo es el resultado esperado de
+ * la variante, no un error.
+ */
+const enviarDespuesDelCierre = async (formulario: Formulario, contexto: ContextoRetiro) => {
+    const { sesion, url, idConvocatoria, obligatorios, pdf } = formulario;
+    if (!contexto.periodo) throw new Error('El módulo no informó el período de registro; no se puede probar el cierre.');
+    await adjuntar(formulario, obligatorios);
+    await esperarMomento(sesion, contexto.periodo.finMs + MARGEN_PERIODO_MS, contexto.esperaMaximaMs, 'el cierre del registro');
+    const rechazo = await sesion.llamar('Registro después del cierre', 'POST', url('/solicitudes'), formularioRegistro(idConvocatoria, obligatorios, pdf), [409]);
+    if (rechazo.status !== 409) throw new Error(`El registro después del cierre respondió ${rechazo.status}, se esperaba 409.`);
+    sesion.rechazar('El registro cerró y el módulo rechazó el envío, como se esperaba.');
+};
+
 export const ejecutarSolicitante = async (sesion: SesionUsuario, contexto: ContextoRetiro): Promise<void> => {
     const { urlBase, pdf } = contexto;
     const url = (ruta: string) => `${urlBase}${ruta}`;
+    const antesDeAbrir = sesion.variante === VARIANTE.ANTES_DE_ABRIR;
 
     // 1. Abre la pantalla: convocatoria y requisitos.
     const convocatoria = await sesion.llamar<Convocatoria>('Convocatoria vigente', 'GET', url('/convocatoria-vigente'));
@@ -171,7 +249,8 @@ export const ejecutarSolicitante = async (sesion: SesionUsuario, contexto: Conte
     await sesion.pausa();
 
     // 2. Abre el formulario de registro: aquí empieza el tiempo que mide VW_SIA_RV_TIEMPO_REGISTRO.
-    await sesion.llamar('Ingreso al formulario', 'POST', url('/ingresos-registro'), {});
+    //    Con el registro cerrado el módulo puede no anotar el ingreso (409); no es un error de la prueba.
+    await sesion.llamar('Ingreso al formulario', 'POST', url('/ingresos-registro'), {}, antesDeAbrir ? [409] : []);
     sesion.marcarInicioProceso();
 
     if (!requisitos.data.cumple) {
@@ -181,9 +260,17 @@ export const ejecutarSolicitante = async (sesion: SesionUsuario, contexto: Conte
         return;
     }
 
-    // 3. La falla de la variante, y su corrección.
+    // 3. La falla de la variante, y su corrección. Las variantes de período esperan a su momento.
     const formulario: Formulario = { sesion, url, idConvocatoria, obligatorios, pdf };
-    await provocarFalla(formulario, sesion.variante);
+    if (sesion.variante === VARIANTE.DESPUES_DEL_CIERRE) {
+        await enviarDespuesDelCierre(formulario, contexto);
+        return;
+    }
+    if (antesDeAbrir) {
+        await intentarAntesDeAbrir(formulario, contexto);
+    } else {
+        await provocarFalla(formulario, sesion.variante);
+    }
 
     // 4. Revisa, acepta el descargo y envía.
     await sesion.pausa();

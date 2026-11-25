@@ -107,6 +107,7 @@ describe('corridas', () => {
             nombre: 'Desarrollo',
             urlOauth: 'https://sso-de.mp.gob.gt/oauth',
             modulos: [{ id: 'MODULO', url: 'https://m-de.mp.gob.gt' }],
+            usuariosPrueba: expect.any(Number),
         });
         expect(JSON.stringify(ambientes)).not.toContain('"c"');
     });
@@ -185,11 +186,11 @@ describe('corridas', () => {
     });
 
     it('el reinicio responde 501 mientras el módulo no lo exponga, y lo llama cuando sí', async () => {
-        await expect(reiniciarEscenario('prueba', 'DE')).rejects.toThrow(expect.objectContaining({ status: 501 }));
+        await expect(reiniciarEscenario('prueba', 'DE', { minutosInicio: 2, minutosFin: 10 })).rejects.toThrow(expect.objectContaining({ status: 501 }));
         escenarioPrueba.reiniciar = jest.fn(async () => 'Convocatoria 2026: 3 solicitudes anuladas.');
-        await expect(reiniciarEscenario('prueba', 'DE')).resolves.toBe('Convocatoria 2026: 3 solicitudes anuladas.');
+        await expect(reiniciarEscenario('prueba', 'DE', { minutosInicio: 2, minutosFin: 10 })).resolves.toBe('Convocatoria 2026: 3 solicitudes anuladas.');
         // Entra con el primer usuario de prueba del ambiente.
-        expect(escenarioPrueba.reiniciar).toHaveBeenCalledWith(expect.objectContaining({ id: 'DE' }), { usuario: '111', clave: 'c1' });
+        expect(escenarioPrueba.reiniciar).toHaveBeenCalledWith(expect.objectContaining({ id: 'DE' }), { usuario: '111', clave: 'c1' }, { minutosInicio: 2, minutosFin: 10 });
         delete escenarioPrueba.reiniciar;
     });
 

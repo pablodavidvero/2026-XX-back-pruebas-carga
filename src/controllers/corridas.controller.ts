@@ -11,7 +11,7 @@ import {
     reiniciarEscenario,
     reporteDeCorrida,
 } from '../services/corridas.services';
-import { successMessages } from '../utils/constants/messages';
+import { errorMessages, successMessages } from '../utils/constants/messages';
 import { ErrorHttp } from '../utils/functions/errorHttp';
 import { getJoiErrorMessage, responsesServicesSuccess } from '../utils/functions/http.utils';
 import * as validaciones from '../validations/corridas.validation';
@@ -54,8 +54,9 @@ export const reporteCorridaController = async (req: Request, res: Response, next
 };
 
 export const reiniciarEscenarioController = controlador(async (req: Request) => {
-    const { id, ambiente } = validar(validaciones.reiniciarEscenario, { ...req.params, ...req.body });
-    const resumen = await reiniciarEscenario(id, ambiente);
+    const { id, ambiente, minutosInicio, minutosFin } = validar(validaciones.reiniciarEscenario, { ...req.params, ...req.body });
+    if (minutosFin <= minutosInicio) throw new ErrorHttp(400, errorMessages.PERIODO_REINICIO_INVALIDO);
+    const resumen = await reiniciarEscenario(id, ambiente, { minutosInicio, minutosFin });
     return responsesServicesSuccess({ resumen }, `${successMessages.ESCENARIO_REINICIADO} ${resumen}`);
 });
 

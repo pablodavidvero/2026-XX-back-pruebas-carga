@@ -1,7 +1,8 @@
 import type { Ambiente } from '../../utils/constants/config/config';
 import type { Escenario, Opciones } from '../tipos';
 import { ContextoRetiro, ejecutarSolicitante, generarPdf, VARIANTES_RETIRO } from './flujo';
-import { consultarEstadoRetiroVoluntario } from './estado';
+import type { UsuarioPrueba } from '../../motor/tipos';
+import { consultarEstadoRetiroVoluntario, obtenerEstadoConvocatoria, periodoLocal } from './estado';
 import { reiniciarRetiroVoluntario } from './reinicio';
 
 /*
@@ -12,6 +13,7 @@ import { reiniciarRetiroVoluntario } from './reinicio';
  */
 
 const OPCION_TAMANO_PDF = 'tamanoPdfKb';
+const OPCION_ESPERA_MAXIMA = 'esperaMaximaMinutos';
 
 export const registroSolicitudRetiro: Escenario<ContextoRetiro> = {
     id: 'retiro-voluntario-registro',
@@ -31,6 +33,17 @@ export const registroSolicitudRetiro: Escenario<ContextoRetiro> = {
             min: 2,
             max: 5120,
         },
+        {
+            id: OPCION_ESPERA_MAXIMA,
+            nombre: 'Espera máxima a la apertura o al cierre (minutos)',
+            descripcion:
+                'Las variantes "Antes de la apertura" y "Después del cierre" esperan a ese momento del período. ' +
+                'Si falta más que esto, el usuario termina en fallo con el aviso de reiniciar con un período más corto.',
+            tipo: 'numero',
+            porDefecto: 15,
+            min: 1,
+            max: 180,
+        },
     ],
     validacion:
         'Correr `scripts/validar_prueba_carga_retiro_voluntario.sql` de 2026-100-back-retiro-voluntario con `@desde_utc` igual al inicio de la corrida: ' +
@@ -40,10 +53,18 @@ export const registroSolicitudRetiro: Escenario<ContextoRetiro> = {
         '`scripts/reiniciar_escenario_pruebas_retiro_voluntario.sql` de 2026-100-back-retiro-voluntario con ' +
         '@todas_las_personas = 1, @minutos_inicio = -5 y @confirmar = 1.',
 
-    async preparar(ambiente: Ambiente, opciones: Opciones): Promise<ContextoRetiro> {
+    /** Además del PDF, pregunta al módulo cuándo abre y cierra el registro: las variantes de período esperan a ese momento. */
+    async preparar(ambiente: Ambiente, opciones: Opciones, usuario: UsuarioPrueba): Promise<ContextoRetiro> {
         const urlModulo = ambiente.urlsModulos[this.modulo.id];
         const tamanoKb = Number(opciones[OPCION_TAMANO_PDF]) || 300;
-        return { urlBase: `${urlModulo}/retiro-voluntario/solicitante`, pdf: generarPdf(tamanoKb) };
+        const esperaMaximaMinutos = Number(opciones[OPCION_ESPERA_MAXIMA]) || 15;
+        const estado = await obtenerEstadoConvocatoria(ambiente, usuario);
+        return {
+            urlBase: `${urlModulo}/retiro-voluntario/solicitante`,
+            pdf: generarPdf(tamanoKb),
+            periodo: periodoLocal(estado),
+            esperaMaximaMs: esperaMaximaMinutos * 60_000,
+        };
     },
 
     ejecutarUsuario: ejecutarSolicitante,

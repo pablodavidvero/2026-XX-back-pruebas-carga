@@ -33,6 +33,8 @@ export interface SesionUsuario {
     llamar<T>(paso: string, metodo: Metodo, url: string, cuerpo?: object | FormData, esperados?: number[]): Promise<Respuesta<T>>;
     /** Pausa de la persona, al azar entre los límites de la corrida; `factor` la acorta o alarga. */
     pausa(factor?: number): Promise<void>;
+    /** Espera hasta un instante (ms desde época), p. ej. la apertura de un período; cuenta como pausa. */
+    esperarHasta(instanteMs: number): Promise<void>;
     /** Marca el inicio del proceso que se quiere medir (p. ej. abrir el formulario). */
     marcarInicioProceso(): void;
     /** El usuario completó el proceso. */
@@ -123,6 +125,12 @@ export const crearSesionUsuario = async (
             const ok = status >= 200 && status < 300;
             anotar(paso, status, performance.now() - t, esperados.includes(status), json?.code ?? null, ok ? null : (json?.msg ?? null));
             return { status, data: ok ? (json?.data ?? null) : null, codigo: json?.code ?? null, mensaje: json?.msg ?? null };
+        },
+
+        async esperarHasta(instanteMs) {
+            const ms = Math.max(0, instanteMs - Date.now());
+            resultado.msPausas += ms;
+            await esperar(ms);
         },
 
         async pausa(factor = 1) {

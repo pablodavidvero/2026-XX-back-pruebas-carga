@@ -1,6 +1,6 @@
 import { iniciarSesion } from '../../motor/sso';
 import type { Ambiente } from '../../utils/constants/config/config';
-import { aEstadoModulo, consultarEstadoRetiroVoluntario, type EstadoConvocatoria } from './estado';
+import { aEstadoModulo, consultarEstadoRetiroVoluntario, periodoLocal, type EstadoConvocatoria } from './estado';
 
 jest.mock('../../motor/sso', () => ({ iniciarSesion: jest.fn() }));
 
@@ -17,6 +17,8 @@ const ambiente: Ambiente = {
 const usuario = { usuario: '1111111111198', clave: 'c' };
 
 const periodo = (inicioTexto: string, finTexto: string, abierta: boolean) => ({
+    inicioRegistro: '2026-11-24T09:55',
+    finRegistro: '2026-11-24T12:00',
     periodo: 'Del martes 24 de noviembre de 2026 a las 09:55 al martes 24 de noviembre de 2026 a las 12:00',
     tiempoParaInicio: { texto: inicioTexto, alcanzado: abierta },
     tiempoParaFin: { texto: finTexto, alcanzado: false },
@@ -111,5 +113,20 @@ describe('consultarEstadoRetiroVoluntario', () => {
         });
         fetchMock.mockResolvedValueOnce({ status: 500, json: async () => { throw new Error('html'); } } as unknown as Response);
         await expect(consultarEstadoRetiroVoluntario(ambiente, usuario)).rejects.toMatchObject({ message: expect.stringContaining('sin detalle') });
+    });
+});
+
+describe('periodoLocal', () => {
+    it('traslada la apertura y el cierre al reloj local con el desfase contra la hora del servidor', () => {
+        // El servidor dice 10:00:00; el reloj local va 90 s adelantado.
+        const ahoraLocalMs = Date.parse('2026-11-24T10:01:30.000Z');
+        expect(periodoLocal(estadoRecibiendo(), ahoraLocalMs)).toEqual({
+            inicioMs: Date.parse('2026-11-24T09:56:30.000Z'),
+            finMs: Date.parse('2026-11-24T12:01:30.000Z'),
+        });
+    });
+
+    it('sin convocatoria no hay período', () => {
+        expect(periodoLocal({ ...estadoRecibiendo(), convocatoria: null })).toBeNull();
     });
 });

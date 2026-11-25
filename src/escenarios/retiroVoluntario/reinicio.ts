@@ -3,6 +3,7 @@ import type { UsuarioPrueba } from '../../motor/tipos';
 import type { Ambiente } from '../../utils/constants/config/config';
 import { codigosError, errorMessages } from '../../utils/constants/messages';
 import { ErrorHttp } from '../../utils/functions/errorHttp';
+import type { PeriodoReinicio } from '../tipos';
 
 /*
  * Reinicio del escenario por la API del módulo (`/pruebas/reinicio-escenario`
@@ -18,8 +19,8 @@ const TIMEOUT_MS = 60_000;
 /** Texto exacto que el módulo exige para reiniciar; está en su documentación, no es un secreto. */
 export const CONFIRMACION_REINICIO = 'REINICIAR ESCENARIO DE PRUEBAS';
 
-/** Con qué período queda la convocatoria: abierta desde hace 5 minutos y por 2 horas. */
-export const PERIODO_REINICIO = { minutosInicio: -5, minutosFin: 120 };
+/** Período si no se indica otro: abierta desde hace 5 minutos y por 2 horas. */
+export const PERIODO_REINICIO: PeriodoReinicio = { minutosInicio: -5, minutosFin: 120 };
 
 interface RespuestaModulo<T> {
     valid?: boolean;
@@ -48,7 +49,11 @@ const llamar = async <T>(url: string, init: RequestInit): Promise<{ status: numb
 const rechazo = (status: number, cuerpo: RespuestaModulo<unknown> | null) =>
     new ErrorHttp(502, errorMessages.REINICIO_RECHAZADO(MODULO, status, cuerpo?.msg ?? 'sin detalle'), codigosError.REINICIO_RECHAZADO);
 
-export const reiniciarRetiroVoluntario = async (ambiente: Ambiente, usuario: UsuarioPrueba): Promise<string> => {
+export const reiniciarRetiroVoluntario = async (
+    ambiente: Ambiente,
+    usuario: UsuarioPrueba,
+    periodo: PeriodoReinicio = PERIODO_REINICIO
+): Promise<string> => {
     const sesion = await iniciarSesion(ambiente, usuario);
     if (!sesion.rol) throw new ErrorHttp(409, errorMessages.REINICIO_SIN_ROL(usuario.usuario));
 
@@ -70,7 +75,12 @@ export const reiniciarRetiroVoluntario = async (ambiente: Ambiente, usuario: Usu
     const reinicio = await llamar<ResultadoReinicio>(url, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ alcance: 'TODAS', ...PERIODO_REINICIO, confirmacion: CONFIRMACION_REINICIO }),
+        body: JSON.stringify({
+            alcance: 'TODAS',
+            minutosInicio: periodo.minutosInicio,
+            minutosFin: periodo.minutosFin,
+            confirmacion: CONFIRMACION_REINICIO,
+        }),
     });
     if (reinicio.status !== 200 || !reinicio.cuerpo?.data) throw rechazo(reinicio.status, reinicio.cuerpo);
 

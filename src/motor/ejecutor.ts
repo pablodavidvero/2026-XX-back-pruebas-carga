@@ -65,7 +65,7 @@ export const ejecutarEscenario = async <C>(
     parametros: ParametrosCorrida,
     alTerminarUsuario?: (resultado: ResultadoUsuario, terminados: number) => void
 ): Promise<Ejecucion> => {
-    const contexto = await escenario.preparar(ambiente, parametros.opciones);
+    const contexto = await escenario.preparar(ambiente, parametros.opciones, usuarios[0]);
     const variantes = repartirVariantes(usuarios.length, parametros.mezcla);
     const mediciones: Medicion[] = [];
     let terminados = 0;

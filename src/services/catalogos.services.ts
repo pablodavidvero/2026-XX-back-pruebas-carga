@@ -1,5 +1,6 @@
 import { ESCENARIOS } from '../escenarios';
 import { mezclaPorDefecto } from '../escenarios/tipos';
+import { leerUsuariosPrueba } from '../repositories/corridas.repository';
 import { config } from '../utils/constants/config/config';
 
 /*
@@ -31,4 +32,6 @@ export const listarAmbientes = () =>
         nombre: ambiente.nombre,
         urlOauth: ambiente.urlOauth,
         modulos: Object.entries(ambiente.urlsModulos).map(([id, url]) => ({ id, url })),
+        /** Cuentas de prueba del SSO registradas para el ambiente: el máximo de usuarios de una corrida. */
+        usuariosPrueba: leerUsuariosPrueba(ambiente.id).length,
     }));

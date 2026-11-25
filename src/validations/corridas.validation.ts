@@ -25,9 +25,12 @@ export const idCorrida = Joi.object({
     id: Joi.string().trim().pattern(/^[\w-]+$/).max(100).required().label('corrida'),
 });
 
+/** El período con que queda el módulo, en minutos respecto de ahora: por defecto abierto desde hace 5 y por 2 horas. */
 export const reiniciarEscenario = Joi.object({
     id: identificador.required().label('escenario'),
     ambiente: identificador.required().label('ambiente'),
+    minutosInicio: Joi.number().integer().min(-60).max(1440).default(-5).label('minutos para la apertura'),
+    minutosFin: Joi.number().integer().min(1).max(10080).default(120).label('minutos para el cierre'),
 });
 
 export const estadoEscenario = Joi.object({

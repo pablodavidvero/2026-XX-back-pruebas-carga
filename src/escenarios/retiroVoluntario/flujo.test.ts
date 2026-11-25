@@ -1,7 +1,10 @@
 import type { Respuesta, SesionUsuario } from '../../motor/sesionUsuario';
 import type { ResultadoUsuario } from '../../motor/tipos';
 import { registroSolicitudRetiro } from './escenario';
-import { ejecutarSolicitante, generarPdf, VARIANTE } from './flujo';
+import { ejecutarSolicitante, generarPdf, VARIANTE, type ContextoRetiro } from './flujo';
+import { obtenerEstadoConvocatoria, periodoLocal } from './estado';
+
+jest.mock('./estado', () => ({ obtenerEstadoConvocatoria: jest.fn(), periodoLocal: jest.fn() }));
 
 /*
  * Sesión simulada: responde como el backend de retiro voluntario y registra
@@ -42,6 +45,7 @@ const crearSesion = (variante: string, opciones: { cumple?: boolean; requisitos?
         completar: jest.fn(),
         rechazar: jest.fn(),
         pausa: jest.fn(async () => undefined),
+        esperarHasta: jest.fn(async () => undefined),
         llamar: jest.fn(async (paso: string, _metodo: string, url: string, cuerpo?: object | FormData, esperados: number[] = []) => {
             const ruta = url.replace('https://m-de.mp.gob.gt/retiro-voluntario/solicitante', '');
             const documentos = cuerpo instanceof FormData ? [...cuerpo.keys()].filter((k) => k.startsWith('documento_')).length : 0;
@@ -58,7 +62,7 @@ const crearSesion = (variante: string, opciones: { cumple?: boolean; requisitos?
     return { sesion, llamadas, resultado };
 };
 
-const contexto = { urlBase: 'https://m-de.mp.gob.gt/retiro-voluntario/solicitante', pdf: generarPdf(2) };
+const contexto: ContextoRetiro = { urlBase: 'https://m-de.mp.gob.gt/retiro-voluntario/solicitante', pdf: generarPdf(2), periodo: null, esperaMaximaMs: 15 * 60_000 };
 
 describe('generarPdf', () => {
     it('empieza con la firma PDF y mide lo pedido', () => {
@@ -175,9 +179,72 @@ describe('registroSolicitudRetiro', () => {
             cryptoKey: '',
             urlsModulos: { RETIRO_VOLUNTARIO: 'https://acciones-de.mp.gob.gt' },
         };
-        const preparado = await registroSolicitudRetiro.preparar(ambiente, { tamanoPdfKb: 4 });
+        jest.mocked(obtenerEstadoConvocatoria).mockResolvedValue({ ahoraServidor: 'x' } as never);
+        jest.mocked(periodoLocal).mockReturnValue({ inicioMs: 10, finMs: 20 });
+        const preparado = await registroSolicitudRetiro.preparar(ambiente, { tamanoPdfKb: 4, esperaMaximaMinutos: 2 }, { usuario: 'u', clave: 'c' });
+        expect(obtenerEstadoConvocatoria).toHaveBeenCalledWith(ambiente, { usuario: 'u', clave: 'c' });
+        expect(preparado.periodo).toEqual({ inicioMs: 10, finMs: 20 });
+        expect(preparado.esperaMaximaMs).toBe(2 * 60_000);
         expect(preparado.urlBase).toBe('https://acciones-de.mp.gob.gt/retiro-voluntario/solicitante');
         expect(preparado.pdf.length).toBe(4 * 1024);
         expect(registroSolicitudRetiro.variantes.map((v) => v.id)).toEqual(Object.values(VARIANTE));
+    });
+});
+
+describe('variantes de período', () => {
+    const AHORA = 1_000_000_000;
+    const conPeriodo = (inicioMs: number, finMs: number, esperaMaximaMs = 15 * 60_000): ContextoRetiro => ({
+        ...contexto,
+        periodo: { inicioMs, finMs },
+        esperaMaximaMs,
+    });
+
+    beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(AHORA));
+    afterEach(() => jest.restoreAllMocks());
+
+    it('antes de la apertura: el envío es rechazado (409), espera la apertura y registra', async () => {
+        const { sesion, llamadas, resultado } = crearSesion(VARIANTE.ANTES_DE_ABRIR, {
+            registros: [error(409, 'No recibe'), ok({ correlativo: 'RV-9' }, 201)],
+        });
+        await ejecutarSolicitante(sesion, conPeriodo(AHORA + 60_000, AHORA + 600_000));
+        expect(llamadas.find((l) => l.paso === 'Ingreso al formulario')?.esperados).toEqual([409]);
+        expect(llamadas.find((l) => l.paso === 'Registro antes de la apertura')).toMatchObject({ ruta: '/solicitudes', documentos: 3, esperados: [409] });
+        expect(sesion.esperarHasta).toHaveBeenCalledWith(AHORA + 60_000 + 3_000);
+        expect(resultado.intentosFallidos).toBe(1);
+        expect(sesion.completar).toHaveBeenCalledWith('RV-9');
+    });
+
+    it('antes de la apertura falla con aviso si el registro ya estaba abierto o si el módulo no rechazó', async () => {
+        const abierta = crearSesion(VARIANTE.ANTES_DE_ABRIR);
+        await expect(ejecutarSolicitante(abierta.sesion, conPeriodo(AHORA - 1, AHORA + 600_000))).rejects.toThrow(/ya estaba abierto/);
+
+        const aceptado = crearSesion(VARIANTE.ANTES_DE_ABRIR, { registros: [ok({ correlativo: 'RV-1' }, 201)] });
+        await expect(ejecutarSolicitante(aceptado.sesion, conPeriodo(AHORA + 60_000, AHORA + 600_000))).rejects.toThrow(/respondió 201, se esperaba 409/);
+        expect(aceptado.sesion.esperarHasta).not.toHaveBeenCalled();
+    });
+
+    it('después del cierre: espera el cierre, el envío es rechazado (409) y queda como rechazo esperado', async () => {
+        const { sesion, llamadas } = crearSesion(VARIANTE.DESPUES_DEL_CIERRE, { registros: [error(409, 'No recibe')] });
+        await ejecutarSolicitante(sesion, conPeriodo(AHORA - 60_000, AHORA + 120_000));
+        expect(llamadas.filter((l) => l.paso === 'Adjuntar documento')).toHaveLength(3);
+        expect(sesion.esperarHasta).toHaveBeenCalledWith(AHORA + 120_000 + 3_000);
+        expect(llamadas.find((l) => l.paso === 'Registro después del cierre')).toMatchObject({ documentos: 3, esperados: [409] });
+        expect(sesion.rechazar).toHaveBeenCalledWith(expect.stringContaining('como se esperaba'));
+        expect(sesion.completar).not.toHaveBeenCalled();
+    });
+
+    it('no espera más que la espera máxima: avisa que se reinicie con un período más corto', async () => {
+        const { sesion } = crearSesion(VARIANTE.DESPUES_DEL_CIERRE);
+        await expect(ejecutarSolicitante(sesion, conPeriodo(AHORA - 60_000, AHORA + 7_200_000, 15 * 60_000))).rejects.toThrow(
+            /Faltan 121 minutos .* espera máxima es de 15/
+        );
+        expect(sesion.esperarHasta).not.toHaveBeenCalled();
+    });
+
+    it('sin período informado por el módulo las variantes de período no pueden probarse', async () => {
+        for (const variante of [VARIANTE.ANTES_DE_ABRIR, VARIANTE.DESPUES_DEL_CIERRE]) {
+            const { sesion } = crearSesion(variante);
+            await expect(ejecutarSolicitante(sesion, contexto)).rejects.toThrow(/no informó el período/);
+        }
     });
 });
