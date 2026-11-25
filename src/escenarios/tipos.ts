@@ -51,15 +51,18 @@ export interface Escenario<C = unknown> {
      * Deja el módulo listo para otra corrida, a través de su propia API, entrando
      * al SSO con un usuario de prueba. Devuelve un resumen de lo que hizo.
      */
-    reiniciar?(ambiente: Ambiente, usuario: UsuarioPrueba, periodo: PeriodoReinicio): Promise<string>;
+    reiniciar?(ambiente: Ambiente, usuario: UsuarioPrueba, opciones: OpcionesReinicio): Promise<string>;
     /** Cómo está el módulo ahora mismo (p. ej. si la convocatoria recibe solicitudes), con un usuario de prueba. */
     consultarEstado?(ambiente: Ambiente, usuario: UsuarioPrueba): Promise<EstadoModulo>;
 }
 
-/** Con qué período queda el módulo al reiniciar, en minutos respecto de ahora (negativo = ya abrió). */
-export interface PeriodoReinicio {
+/** Cómo reiniciar el módulo. */
+export interface OpcionesReinicio {
+    /** Con qué período queda, en minutos respecto de ahora (negativo = ya abrió). Se ignoran con `conservarConvocatoria`. */
     minutosInicio: number;
     minutosFin: number;
+    /** No tocar la convocatoria (ni período ni estado): solo anular las solicitudes de prueba. */
+    conservarConvocatoria: boolean;
 }
 
 export type TonoEstado = 'exito' | 'info' | 'alerta' | 'error' | 'neutro';

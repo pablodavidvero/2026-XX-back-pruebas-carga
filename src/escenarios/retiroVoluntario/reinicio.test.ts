@@ -35,7 +35,7 @@ describe('reiniciarRetiroVoluntario', () => {
             respuesta(200, {
                 valid: true,
                 data: {
-                    convocatoria: { anio: 2026, reabierta: true, periodo: { inicio: '2026-11-24T09:55', fin: '2026-11-24T12:00' } },
+                    convocatoria: { anio: 2026, reabierta: true, conservada: false, periodo: { inicio: '2026-11-24T09:55', fin: '2026-11-24T12:00' } },
                     solicitudesAnuladas: 5,
                     personas: ['1', '2', '3', '4', '5'],
                 },
@@ -45,13 +45,37 @@ describe('reiniciarRetiroVoluntario', () => {
         const resumen = await reiniciarRetiroVoluntario(ambiente, usuario);
 
         expect(iniciarSesion).toHaveBeenCalledWith(ambiente, usuario);
-        expect(resumen).toBe('Convocatoria 2026 reabierta: 5 solicitudes anuladas de 5 personas; registro abierto de 2026-11-24 09:55 a 2026-11-24 12:00.');
+        expect(resumen).toBe('Convocatoria 2026 reabierta: 5 solicitudes anuladas de 5 personas; registro de 2026-11-24 09:55 a 2026-11-24 12:00 abierto.');
         const [urlEstado, initEstado] = fetchMock.mock.calls[0];
         expect(urlEstado).toBe(url);
         expect(initEstado?.headers).toEqual(expect.objectContaining({ Authorization: 'Bearer tok', cui: '1111111111198', system: '8urA', rol: 'rolX' }));
         const [, initReinicio] = fetchMock.mock.calls[1];
         expect(initReinicio?.method).toBe('POST');
-        expect(JSON.parse(String(initReinicio?.body))).toEqual({ alcance: 'TODAS', minutosInicio: -5, minutosFin: 120, confirmacion: CONFIRMACION_REINICIO });
+        expect(JSON.parse(String(initReinicio?.body))).toEqual({
+            alcance: 'TODAS',
+            minutosInicio: -5,
+            minutosFin: 120,
+            conservarConvocatoria: false,
+            confirmacion: CONFIRMACION_REINICIO,
+        });
+    });
+
+    it('pide conservar la convocatoria y lo refleja en el resumen', async () => {
+        fetchMock.mockResolvedValueOnce(estadoOk).mockResolvedValueOnce(
+            respuesta(200, {
+                valid: true,
+                data: {
+                    convocatoria: { anio: 2026, reabierta: false, conservada: true, periodo: { inicio: '2026-11-24T15:30', fin: '2026-11-24T16:00' } },
+                    solicitudesAnuladas: 3,
+                    personas: ['1', '2', '3'],
+                },
+            })
+        );
+
+        const resumen = await reiniciarRetiroVoluntario(ambiente, usuario, { minutosInicio: 3, minutosFin: 12, conservarConvocatoria: true });
+
+        expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toMatchObject({ conservarConvocatoria: true, minutosInicio: 3, minutosFin: 12 });
+        expect(resumen).toBe('Convocatoria 2026 sin cambios: 3 solicitudes anuladas de 3 personas; registro de 2026-11-24 15:30 a 2026-11-24 16:00.');
     });
 
     it('no reinicia si el usuario de prueba no tiene rol', async () => {

@@ -36,6 +36,8 @@ router.get('/escenarios', escenariosController);
  *     summary: Reinicia el escenario en un ambiente
  *     description: >
  *       Deja el módulo listo para otra corrida a través de la API que el propio módulo expone.
+ *       El período con que queda va en minutos respecto de ahora (negativo = ya abrió); con
+ *       `conservarConvocatoria` no se toca la convocatoria y solo se anulan las solicitudes de prueba.
  *       Mientras el módulo no la exponga responde 501 con el procedimiento manual.
  *     tags: [ESCENARIOS]
  *     security: [{ Bearer: [] }]
@@ -53,8 +55,12 @@ router.get('/escenarios', escenariosController);
  *           required: [ambiente]
  *           properties:
  *             ambiente: { type: string, example: DE }
+ *             minutosInicio: { type: integer, default: -5 }
+ *             minutosFin: { type: integer, default: 120 }
+ *             conservarConvocatoria: { type: boolean, default: false }
  *     responses:
  *       200: { description: Escenario reiniciado }
+ *       400: { description: Cierre anterior a la apertura }
  *       404: { description: Escenario o ambiente no encontrado }
  *       501: { description: El módulo no expone el reinicio }
  */

@@ -54,9 +54,11 @@ export const reporteCorridaController = async (req: Request, res: Response, next
 };
 
 export const reiniciarEscenarioController = controlador(async (req: Request) => {
-    const { id, ambiente, minutosInicio, minutosFin } = validar(validaciones.reiniciarEscenario, { ...req.params, ...req.body });
-    if (minutosFin <= minutosInicio) throw new ErrorHttp(400, errorMessages.PERIODO_REINICIO_INVALIDO);
-    const resumen = await reiniciarEscenario(id, ambiente, { minutosInicio, minutosFin });
+    const { id, ambiente, ...opciones } = validar(validaciones.reiniciarEscenario, { ...req.params, ...req.body });
+    if (!opciones.conservarConvocatoria && opciones.minutosFin <= opciones.minutosInicio) {
+        throw new ErrorHttp(400, errorMessages.PERIODO_REINICIO_INVALIDO);
+    }
+    const resumen = await reiniciarEscenario(id, ambiente, opciones);
     return responsesServicesSuccess({ resumen }, `${successMessages.ESCENARIO_REINICIADO} ${resumen}`);
 });
 

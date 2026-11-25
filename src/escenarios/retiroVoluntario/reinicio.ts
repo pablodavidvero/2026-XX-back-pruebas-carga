@@ -3,7 +3,7 @@ import type { UsuarioPrueba } from '../../motor/tipos';
 import type { Ambiente } from '../../utils/constants/config/config';
 import { codigosError, errorMessages } from '../../utils/constants/messages';
 import { ErrorHttp } from '../../utils/functions/errorHttp';
-import type { PeriodoReinicio } from '../tipos';
+import type { OpcionesReinicio } from '../tipos';
 
 /*
  * Reinicio del escenario por la API del módulo (`/pruebas/reinicio-escenario`
@@ -19,8 +19,8 @@ const TIMEOUT_MS = 60_000;
 /** Texto exacto que el módulo exige para reiniciar; está en su documentación, no es un secreto. */
 export const CONFIRMACION_REINICIO = 'REINICIAR ESCENARIO DE PRUEBAS';
 
-/** Período si no se indica otro: abierta desde hace 5 minutos y por 2 horas. */
-export const PERIODO_REINICIO: PeriodoReinicio = { minutosInicio: -5, minutosFin: 120 };
+/** Si no se indica otra cosa: convocatoria abierta desde hace 5 minutos y por 2 horas. */
+export const OPCIONES_REINICIO: OpcionesReinicio = { minutosInicio: -5, minutosFin: 120, conservarConvocatoria: false };
 
 interface RespuestaModulo<T> {
     valid?: boolean;
@@ -35,7 +35,7 @@ interface EstadoReinicio {
 }
 
 interface ResultadoReinicio {
-    convocatoria: { anio: number; reabierta: boolean; periodo: { inicio: string; fin: string } };
+    convocatoria: { anio: number; reabierta: boolean; conservada: boolean; periodo: { inicio: string; fin: string } };
     solicitudesAnuladas: number;
     personas: string[];
 }
@@ -52,7 +52,7 @@ const rechazo = (status: number, cuerpo: RespuestaModulo<unknown> | null) =>
 export const reiniciarRetiroVoluntario = async (
     ambiente: Ambiente,
     usuario: UsuarioPrueba,
-    periodo: PeriodoReinicio = PERIODO_REINICIO
+    opciones: OpcionesReinicio = OPCIONES_REINICIO
 ): Promise<string> => {
     const sesion = await iniciarSesion(ambiente, usuario);
     if (!sesion.rol) throw new ErrorHttp(409, errorMessages.REINICIO_SIN_ROL(usuario.usuario));
@@ -77,17 +77,20 @@ export const reiniciarRetiroVoluntario = async (
         headers,
         body: JSON.stringify({
             alcance: 'TODAS',
-            minutosInicio: periodo.minutosInicio,
-            minutosFin: periodo.minutosFin,
+            minutosInicio: opciones.minutosInicio,
+            minutosFin: opciones.minutosFin,
+            conservarConvocatoria: opciones.conservarConvocatoria,
             confirmacion: CONFIRMACION_REINICIO,
         }),
     });
     if (reinicio.status !== 200 || !reinicio.cuerpo?.data) throw rechazo(reinicio.status, reinicio.cuerpo);
 
-    const { convocatoria, solicitudesAnuladas, personas } = reinicio.cuerpo.data;
-    return (
-        `Convocatoria ${convocatoria.anio}${convocatoria.reabierta ? ' reabierta' : ''}: ` +
-        `${solicitudesAnuladas} solicitudes anuladas de ${personas.length} personas; ` +
-        `registro abierto de ${convocatoria.periodo.inicio.replace('T', ' ')} a ${convocatoria.periodo.fin.replace('T', ' ')}.`
-    );
+    return resumir(reinicio.cuerpo.data);
+};
+
+const resumir = ({ convocatoria, solicitudesAnuladas, personas }: ResultadoReinicio): string => {
+    const anuladas = `${solicitudesAnuladas} solicitudes anuladas de ${personas.length} personas`;
+    const registro = `registro de ${convocatoria.periodo.inicio.replace('T', ' ')} a ${convocatoria.periodo.fin.replace('T', ' ')}`;
+    if (convocatoria.conservada) return `Convocatoria ${convocatoria.anio} sin cambios: ${anuladas}; ${registro}.`;
+    return `Convocatoria ${convocatoria.anio}${convocatoria.reabierta ? ' reabierta' : ''}: ${anuladas}; ${registro} abierto.`;
 };

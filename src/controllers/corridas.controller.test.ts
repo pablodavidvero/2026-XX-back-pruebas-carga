@@ -85,10 +85,14 @@ describe('corridas.controller', () => {
         jest.mocked(corridas.reiniciarEscenario).mockResolvedValue('Convocatoria 2026: 3 solicitudes anuladas.');
         const respuesta = await request(app).post('/escenarios/e/reinicio').send({ ambiente: 'DE' });
         expect(respuesta.status).toBe(200);
-        expect(corridas.reiniciarEscenario).toHaveBeenCalledWith('e', 'DE', { minutosInicio: -5, minutosFin: 120 });
+        expect(corridas.reiniciarEscenario).toHaveBeenCalledWith('e', 'DE', { minutosInicio: -5, minutosFin: 120, conservarConvocatoria: false });
         expect((await request(app).post('/escenarios/e/reinicio').send({ ambiente: 'DE', minutosInicio: 3, minutosFin: 10 })).status).toBe(200);
-        expect(corridas.reiniciarEscenario).toHaveBeenLastCalledWith('e', 'DE', { minutosInicio: 3, minutosFin: 10 });
+        expect(corridas.reiniciarEscenario).toHaveBeenLastCalledWith('e', 'DE', { minutosInicio: 3, minutosFin: 10, conservarConvocatoria: false });
         expect((await request(app).post('/escenarios/e/reinicio').send({ ambiente: 'DE', minutosInicio: 10, minutosFin: 10 })).status).toBe(400);
+        // Al conservar la convocatoria el período no se valida porque no se usa.
+        const conservando = { ambiente: 'DE', minutosInicio: 10, minutosFin: 10, conservarConvocatoria: true };
+        expect((await request(app).post('/escenarios/e/reinicio').send(conservando)).status).toBe(200);
+        expect(corridas.reiniciarEscenario).toHaveBeenLastCalledWith('e', 'DE', { minutosInicio: 10, minutosFin: 10, conservarConvocatoria: true });
     });
 
     it('GET /escenarios/:id/estado consulta el estado con el ambiente de la consulta y exige el ambiente', async () => {

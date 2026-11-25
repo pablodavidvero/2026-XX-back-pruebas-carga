@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { buscarEscenario } from '../escenarios';
-import { mezclaPorDefecto, opcionesCompletas, type Escenario, type EstadoModulo, type PeriodoReinicio } from '../escenarios/tipos';
+import { mezclaPorDefecto, opcionesCompletas, type Escenario, type EstadoModulo, type OpcionesReinicio } from '../escenarios/tipos';
 import { Corrida, CorridaResumida, resumirCorrida } from '../interfaces/corrida.interface';
 import { ejecutarEscenario } from '../motor/ejecutor';
 import { reporteMarkdown, resumir } from '../motor/reporte';
@@ -160,7 +160,7 @@ export const reporteDeCorrida = (id: string): string => {
  * expone, entrando con el primer usuario de prueba del ambiente. Devuelve el
  * resumen que da el escenario.
  */
-export const reiniciarEscenario = async (idEscenario: string, idAmbiente: string, periodo: PeriodoReinicio): Promise<string> => {
+export const reiniciarEscenario = async (idEscenario: string, idAmbiente: string, opciones: OpcionesReinicio): Promise<string> => {
     const escenario = obtenerEscenario(idEscenario);
     const ambiente = buscarAmbiente(idAmbiente);
     urlDelModulo(escenario, ambiente);
@@ -168,7 +168,7 @@ export const reiniciarEscenario = async (idEscenario: string, idAmbiente: string
         throw new ErrorHttp(501, errorMessages.REINICIO_NO_DISPONIBLE(escenario.modulo.nombre), codigosError.REINICIO_NO_DISPONIBLE);
     }
     const [usuario] = usuariosParaLaCorrida(ambiente, 1);
-    return escenario.reiniciar(ambiente, usuario, periodo);
+    return escenario.reiniciar(ambiente, usuario, opciones);
 };
 
 /** Cómo está el módulo ahora, según su propia API, con el primer usuario de prueba del ambiente. */
