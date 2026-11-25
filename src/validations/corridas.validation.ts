@@ -25,6 +25,10 @@ export const idCorrida = Joi.object({
     id: Joi.string().trim().pattern(/^[\w-]+$/).max(100).required().label('corrida'),
 });
 
+export const peticionesUsuario = idCorrida.keys({
+    usuario: Joi.string().trim().max(100).required().label('usuario'),
+});
+
 /**
  * El período con que queda el módulo, en minutos respecto de ahora: por defecto abierto desde hace 5 y
  * por 2 horas. Con `conservarConvocatoria` el período se ignora y solo se anulan las solicitudes.

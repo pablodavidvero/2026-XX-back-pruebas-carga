@@ -7,7 +7,8 @@ import {
     idCorridaEnCurso,
     iniciarCorrida,
     listarCorridasResumidas,
-    obtenerCorrida,
+    obtenerCorridaSinPeticiones,
+    peticionesDeUsuario,
     reiniciarEscenario,
     reporteDeCorrida,
 } from '../services/corridas.services';
@@ -40,7 +41,12 @@ export const iniciarCorridaController = controlador(async (req: Request) => {
 
 export const obtenerCorridaController = controlador(async (req: Request) => {
     const { id } = validar(validaciones.idCorrida, req.params);
-    return responsesServicesSuccess({ corrida: obtenerCorrida(id) });
+    return responsesServicesSuccess({ corrida: obtenerCorridaSinPeticiones(id) });
+});
+
+export const peticionesUsuarioController = controlador(async (req: Request) => {
+    const { id, usuario } = validar(validaciones.peticionesUsuario, req.params);
+    return responsesServicesSuccess({ peticiones: peticionesDeUsuario(id, usuario) });
 });
 
 /** El reporte sale como texto Markdown, no en el sobre JSON. */

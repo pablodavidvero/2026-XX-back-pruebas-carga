@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 
 import type { Ambiente } from '../utils/constants/config/config';
+import { bytesDeTexto, resumirFormData, resumirJson, resumirTexto } from './cuerpos';
 import { iniciarSesion } from './sso';
 import type { Medicion, ParametrosCorrida, ResultadoUsuario, UsuarioPrueba } from './tipos';
 
@@ -43,6 +44,9 @@ export interface SesionUsuario {
     rechazar(motivo: string): void;
 }
 
+/** Nombre del paso de entrada al SSO, que el motor mide para todos los escenarios. */
+export const PASO_LOGIN = 'Login SSO';
+
 const TIMEOUT_MS = 30_000;
 /** Las subidas de archivos tardan más; el portal les da 60 s. */
 const TIMEOUT_MULTIPART_MS = 60_000;
@@ -54,6 +58,51 @@ interface CuerpoRespuesta<T> {
     msg?: string;
     code?: string;
 }
+
+/** El cuerpo listo para `fetch`, con su tamaño y su resumen para el registro. */
+const prepararEnvio = (cuerpo: object | FormData | undefined) => {
+    if (cuerpo instanceof FormData) {
+        const { texto, bytes } = resumirFormData(cuerpo);
+        return { multipart: true, cuerpo, bytes, resumen: texto };
+    }
+    const json = cuerpo ? JSON.stringify(cuerpo) : undefined;
+    return { multipart: false, cuerpo: json, bytes: json === undefined ? null : bytesDeTexto(json), resumen: resumirJson(cuerpo) };
+};
+
+interface Recibido<T> {
+    /** 0 si no hubo respuesta (red, tiempo agotado). */
+    status: number;
+    /** `performance.now()` al llegar los encabezados; null si no hubo respuesta. */
+    encabezados: number | null;
+    texto: string | null;
+    json: CuerpoRespuesta<T> | null;
+}
+
+/** Hace la petición y separa cuándo llegan los encabezados de cuándo termina de llegar el cuerpo. */
+const enviar = async <T>(url: string, init: RequestInit): Promise<Recibido<T>> => {
+    let respuesta: Response;
+    try {
+        respuesta = await fetch(url, init);
+    } catch (error) {
+        return { status: 0, encabezados: null, texto: null, json: { msg: error instanceof Error ? error.message : String(error) } };
+    }
+    const encabezados = performance.now();
+    const texto = await respuesta.text().catch(() => null);
+    let json: CuerpoRespuesta<T> | null = null;
+    try {
+        json = texto ? (JSON.parse(texto) as CuerpoRespuesta<T>) : null;
+    } catch {
+        // Una respuesta que no es JSON (p. ej. una página de error del proxy) se guarda solo como texto.
+    }
+    return { status: respuesta.status, encabezados, texto, json };
+};
+
+/** Lo que se sabe de una petición al terminar; `anotar` completa usuario, orden y tiempos derivados. */
+type Anotacion = Omit<Medicion, 'usuario' | 'variante' | 'orden' | 'inicioUtc' | 'desdeInicioMs' | 'ms' | 'msRecepcion'> & {
+    /** `performance.now()` al salir y al terminar de recibir. */
+    salida: number;
+    fin: number;
+};
 
 const resultadoInicial = (usuario: string, variante: string): ResultadoUsuario => ({
     usuario,
@@ -82,19 +131,53 @@ export const crearSesionUsuario = async (
     mediciones: Medicion[]
 ): Promise<SesionUsuario> => {
     const resultado = resultadoInicial(usuario.usuario, variante);
+    const inicioUsuario = performance.now();
     let inicioProceso: number | null = null;
+    let orden = 0;
 
-    const anotar = (paso: string, status: number, ms: number, esperado: boolean, codigo: string | null, mensaje: string | null) => {
+    const anotar = ({ salida, fin, ...datos }: Anotacion) => {
+        const ms = fin - salida;
+        orden += 1;
         resultado.msSistema += ms;
-        mediciones.push({ usuario: usuario.usuario, variante, paso, status, ms, esperado, codigo, mensaje });
+        mediciones.push({
+            usuario: usuario.usuario,
+            variante,
+            orden,
+            inicioUtc: new Date(Date.now() - (performance.now() - salida)).toISOString(),
+            desdeInicioMs: salida - inicioUsuario,
+            ms,
+            msRecepcion: Math.max(0, ms - datos.msEspera),
+            ...datos,
+        });
     };
 
+    const loginBase = {
+        paso: PASO_LOGIN,
+        metodo: 'POST',
+        ruta: new URL(`${ambiente.urlOauth}/user/token`).pathname,
+        bytesEnviados: null,
+        bytesRecibidos: null,
+        esperado: false,
+        codigo: null,
+        enviado: resumirJson({ username: usuario.usuario, password: usuario.clave, grant_type: 'password' }),
+    };
     const t0 = performance.now();
     const sesion = await iniciarSesion(ambiente, usuario).catch((error: unknown) => {
-        anotar('Login SSO', 0, performance.now() - t0, false, null, error instanceof Error ? error.message : String(error));
+        const fin = performance.now();
+        const mensaje = error instanceof Error ? error.message : String(error);
+        anotar({ ...loginBase, salida: t0, fin, msEspera: fin - t0, status: 0, mensaje, obtenido: null });
         throw error;
     });
-    anotar('Login SSO', 200, performance.now() - t0, false, null, null);
+    const finLogin = performance.now();
+    anotar({
+        ...loginBase,
+        salida: t0,
+        fin: finLogin,
+        msEspera: finLogin - t0,
+        status: 200,
+        mensaje: null,
+        obtenido: resumirJson({ token: '[cifrado; la herramienta lo descifra]', rol: sesion.rol }),
+    });
     resultado.cui = sesion.cui;
 
     const cabeceras = { Authorization: `Bearer ${sesion.accessToken}`, system: ambiente.oauthSystem, cui: sesion.cui };
@@ -106,24 +189,33 @@ export const crearSesionUsuario = async (
         resultado,
 
         async llamar<T>(paso: string, metodo: Metodo, url: string, cuerpo?: object | FormData, esperados: number[] = []) {
-            const esMultipart = cuerpo instanceof FormData;
-            const t = performance.now();
-            let status = 0;
-            let json: CuerpoRespuesta<T> | null = null;
-            try {
-                const respuesta = await fetch(url, {
-                    method: metodo,
-                    headers: esMultipart ? cabeceras : { ...cabeceras, 'Content-Type': 'application/json' },
-                    body: esMultipart ? cuerpo : cuerpo && JSON.stringify(cuerpo),
-                    signal: AbortSignal.timeout(esMultipart ? TIMEOUT_MULTIPART_MS : TIMEOUT_MS),
-                });
-                status = respuesta.status;
-                json = (await respuesta.json().catch(() => null)) as CuerpoRespuesta<T> | null;
-            } catch (error) {
-                json = { msg: error instanceof Error ? error.message : String(error) };
-            }
+            const envio = prepararEnvio(cuerpo);
+            const salida = performance.now();
+            const recibido = await enviar<T>(url, {
+                method: metodo,
+                headers: envio.multipart ? cabeceras : { ...cabeceras, 'Content-Type': 'application/json' },
+                body: envio.cuerpo,
+                signal: AbortSignal.timeout(envio.multipart ? TIMEOUT_MULTIPART_MS : TIMEOUT_MS),
+            });
+            const fin = performance.now();
+            const { status, texto, json } = recibido;
             const ok = status >= 200 && status < 300;
-            anotar(paso, status, performance.now() - t, esperados.includes(status), json?.code ?? null, ok ? null : (json?.msg ?? null));
+            anotar({
+                paso,
+                metodo,
+                ruta: new URL(url).pathname,
+                salida,
+                fin,
+                msEspera: (recibido.encabezados ?? fin) - salida,
+                status,
+                bytesEnviados: envio.bytes,
+                bytesRecibidos: texto === null ? null : bytesDeTexto(texto),
+                esperado: esperados.includes(status),
+                codigo: json?.code ?? null,
+                mensaje: ok ? null : (json?.msg ?? null),
+                enviado: envio.resumen,
+                obtenido: texto === null ? null : resumirTexto(texto),
+            });
             return { status, data: ok ? (json?.data ?? null) : null, codigo: json?.code ?? null, mensaje: json?.msg ?? null };
         },
 

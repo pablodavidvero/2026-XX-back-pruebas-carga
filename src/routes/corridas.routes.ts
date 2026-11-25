@@ -7,6 +7,7 @@ import {
     iniciarCorridaController,
     listarCorridasController,
     obtenerCorridaController,
+    peticionesUsuarioController,
     reiniciarEscenarioController,
     reporteCorridaController,
 } from '../controllers/corridas.controller';
@@ -175,10 +176,37 @@ router.post('/corridas', iniciarCorridaController);
  *         required: true
  *         type: string
  *     responses:
- *       200: { description: Corrida }
+ *       200: { description: "Corrida con sus resultados y su resumen, sin las peticiones (se piden por usuario)" }
  *       404: { description: Corrida no encontrada }
  */
 router.get('/corridas/:id', obtenerCorridaController);
+
+/**
+ * @swagger
+ * /corridas/{id}/usuarios/{usuario}/peticiones:
+ *   get:
+ *     summary: Flujo de peticiones de un usuario de la corrida
+ *     description: >
+ *       Cada petición del usuario en el orden en que salió, con su momento, verbo HTTP y ruta, status,
+ *       lo que tardó el servidor en contestar y en entregar la respuesta, los bytes enviados y
+ *       recibidos, y lo enviado y obtenido resumido y sin datos sensibles.
+ *     tags: [CORRIDAS]
+ *     security: [{ Bearer: [] }]
+ *     parameters:
+ *       - $ref: '#/parameters/authorizationHeader'
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         type: string
+ *       - in: path
+ *         name: usuario
+ *         required: true
+ *         type: string
+ *     responses:
+ *       200: { description: "{ peticiones }" }
+ *       404: { description: La corrida no existe o el usuario no participó en ella }
+ */
+router.get('/corridas/:id/usuarios/:usuario/peticiones', peticionesUsuarioController);
 
 /**
  * @swagger

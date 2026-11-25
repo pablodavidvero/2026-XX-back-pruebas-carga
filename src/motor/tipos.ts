@@ -8,18 +8,44 @@ export interface UsuarioPrueba {
     clave: string;
 }
 
-/** Una llamada HTTP de un usuario simulado, con lo que tardó y cómo respondió. */
+/**
+ * Una llamada HTTP de un usuario simulado: en qué orden y momento salió, a
+ * dónde, cuánto tardó, cómo respondió y qué se envió y obtuvo (resumido y sin
+ * datos sensibles, ver `cuerpos.ts`).
+ */
 export interface Medicion {
     usuario: string;
     variante: string;
     paso: string;
+    /** Posición de la petición en el flujo del usuario, desde 1. */
+    orden: number;
+    /** Cuándo salió la petición. */
+    inicioUtc: string;
+    /** Desde que arrancó el usuario (antes del login) hasta que salió la petición. */
+    desdeInicioMs: number;
+    metodo: string;
+    /** Ruta del servicio, sin el host ni la consulta. */
+    ruta: string;
     /** 0 cuando la llamada no llegó a responder (red, tiempo agotado). */
     status: number;
+    /** De que sale la petición a que termina de llegar la respuesta. */
     ms: number;
+    /** Hasta que llegan los encabezados de la respuesta: lo que tardó el servidor en contestar. */
+    msEspera: number;
+    /** Lo que tardó en llegar el cuerpo de la respuesta después de los encabezados. */
+    msRecepcion: number;
+    /** Tamaño del cuerpo enviado (en multipart, campos y archivos sin los separadores); null si no aplica. */
+    bytesEnviados: number | null;
+    /** Tamaño del cuerpo recibido; null si no hubo respuesta. */
+    bytesRecibidos: number | null;
     /** El paso debía fallar con ese status: prueba de una regla, no un error. */
     esperado: boolean;
     codigo: string | null;
     mensaje: string | null;
+    /** Lo que se envió, resumido y sin datos sensibles. */
+    enviado: string | null;
+    /** Lo que respondió el servicio, resumido y sin datos sensibles. */
+    obtenido: string | null;
 }
 
 /**

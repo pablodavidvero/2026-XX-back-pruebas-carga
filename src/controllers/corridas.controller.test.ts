@@ -58,14 +58,23 @@ describe('corridas.controller', () => {
         expect(respuesta.body.data).toEqual({ corridas: [{ id: 'c1' }], enCurso: 'c1' });
     });
 
-    it('GET /corridas/:id devuelve la corrida y propaga el 404 del servicio', async () => {
-        jest.mocked(corridas.obtenerCorrida).mockReturnValueOnce({ id: 'c1' } as never).mockImplementationOnce(() => {
+    it('GET /corridas/:id devuelve la corrida sin peticiones y propaga el 404 del servicio', async () => {
+        jest.mocked(corridas.obtenerCorridaSinPeticiones).mockReturnValueOnce({ id: 'c1' } as never).mockImplementationOnce(() => {
             throw new ErrorHttp(404, 'No existe');
         });
         expect((await request(app).get('/corridas/c1')).body.data.corrida).toEqual({ id: 'c1' });
         const noExiste = await request(app).get('/corridas/c2');
         expect(noExiste.status).toBe(404);
         expect(noExiste.body.msg).toBe('No existe');
+    });
+
+    it('GET /corridas/:id/usuarios/:usuario/peticiones devuelve el flujo del usuario y valida la corrida', async () => {
+        jest.mocked(corridas.peticionesDeUsuario).mockReturnValue([{ paso: 'Registro' }] as never);
+        const respuesta = await request(app).get('/corridas/c1/usuarios/1111111111170/peticiones');
+        expect(respuesta.status).toBe(200);
+        expect(respuesta.body.data).toEqual({ peticiones: [{ paso: 'Registro' }] });
+        expect(corridas.peticionesDeUsuario).toHaveBeenCalledWith('c1', '1111111111170');
+        expect((await request(app).get('/corridas/c%20x/usuarios/u/peticiones')).status).toBe(400);
     });
 
     it('GET /corridas/:id/reporte entrega Markdown', async () => {

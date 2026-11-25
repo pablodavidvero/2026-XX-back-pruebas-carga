@@ -8,6 +8,20 @@ import type { PeriodoLocal } from './estado';
  * las mismas llamadas y headers.
  */
 
+/** Nombres de los pasos: así aparecen en el reporte y así los marca el escenario como críticos. */
+export const PASO = {
+    CONVOCATORIA: 'Convocatoria vigente',
+    REQUISITOS: 'Requisitos',
+    INGRESO: 'Ingreso al formulario',
+    REGISTRO: 'Registro',
+    REGISTRO_DOBLE: 'Registro (doble envío)',
+    MIS_SOLICITUDES: 'Mis solicitudes',
+    FORMULARIO_PDF: 'Descarga del formulario de la solicitud',
+} as const;
+
+/** El base64 de un PDF empieza con "JVBER" (`%PDF-`). */
+const INICIO_BASE64_PDF = 'JVBER';
+
 export const VARIANTE = {
     DIRECTO: 'DIRECTO',
     FALTAN_DOCUMENTOS: 'FALTAN_DOCUMENTOS',
@@ -86,6 +100,11 @@ interface Convocatoria {
     idConvocatoria: number;
     estado: string;
     documentos: Documento[];
+}
+
+interface SolicitudRegistrada {
+    idSolicitud: number;
+    correlativo: string;
 }
 
 /** PDF mínimo válido (empieza con %PDF-) relleno hasta el tamaño pedido. */
@@ -235,7 +254,7 @@ export const ejecutarSolicitante = async (sesion: SesionUsuario, contexto: Conte
     const antesDeAbrir = sesion.variante === VARIANTE.ANTES_DE_ABRIR;
 
     // 1. Abre la pantalla: convocatoria y requisitos.
-    const convocatoria = await sesion.llamar<Convocatoria>('Convocatoria vigente', 'GET', url('/convocatoria-vigente'));
+    const convocatoria = await sesion.llamar<Convocatoria>(PASO.CONVOCATORIA, 'GET', url('/convocatoria-vigente'));
     if (!convocatoria.data) throw new Error(`Sin convocatoria vigente: ${convocatoria.mensaje ?? convocatoria.status}`);
     if (convocatoria.data.estado !== 'EN_PROCESO') throw new Error(`La convocatoria está ${convocatoria.data.estado}.`);
     const { idConvocatoria } = convocatoria.data;
@@ -243,14 +262,14 @@ export const ejecutarSolicitante = async (sesion: SesionUsuario, contexto: Conte
         .filter((documento) => documento.obligatorio)
         .sort((a, b) => a.orden - b.orden);
 
-    const requisitos = await sesion.llamar<{ cumple: boolean }>('Requisitos', 'GET', url('/requisitos'));
+    const requisitos = await sesion.llamar<{ cumple: boolean }>(PASO.REQUISITOS, 'GET', url('/requisitos'));
     // Sin requisitos no hay cómo seguir (p. ej. RR. HH. caído, 503): es un fallo, no un rechazo.
     if (!requisitos.data) throw new Error(`Requisitos no disponibles (${requisitos.status}): ${requisitos.mensaje ?? 'sin mensaje'}`);
     await sesion.pausa();
 
     // 2. Abre el formulario de registro: aquí empieza el tiempo que mide VW_SIA_RV_TIEMPO_REGISTRO.
     //    Con el registro cerrado el módulo puede no anotar el ingreso (409); no es un error de la prueba.
-    await sesion.llamar('Ingreso al formulario', 'POST', url('/ingresos-registro'), {}, antesDeAbrir ? [409] : []);
+    await sesion.llamar(PASO.INGRESO, 'POST', url('/ingresos-registro'), {}, antesDeAbrir ? [409] : []);
     sesion.marcarInicioProceso();
 
     if (!requisitos.data.cumple) {
@@ -278,10 +297,10 @@ export const ejecutarSolicitante = async (sesion: SesionUsuario, contexto: Conte
     const envios =
         sesion.variante === VARIANTE.DOBLE_ENVIO
             ? await Promise.all([
-                  sesion.llamar<{ correlativo: string }>('Registro (doble envío)', 'POST', url('/solicitudes'), registro(), [409]),
-                  sesion.llamar<{ correlativo: string }>('Registro (doble envío)', 'POST', url('/solicitudes'), registro(), [409]),
+                  sesion.llamar<SolicitudRegistrada>(PASO.REGISTRO_DOBLE, 'POST', url('/solicitudes'), registro(), [409]),
+                  sesion.llamar<SolicitudRegistrada>(PASO.REGISTRO_DOBLE, 'POST', url('/solicitudes'), registro(), [409]),
               ])
-            : [await sesion.llamar<{ correlativo: string }>('Registro', 'POST', url('/solicitudes'), registro())];
+            : [await sesion.llamar<SolicitudRegistrada>(PASO.REGISTRO, 'POST', url('/solicitudes'), registro())];
 
     const registrada = envios.find((envio) => envio.status === 201);
     if (!registrada) {
@@ -291,5 +310,34 @@ export const ejecutarSolicitante = async (sesion: SesionUsuario, contexto: Conte
     sesion.completar(registrada.data?.correlativo ?? null);
 
     // 5. El portal vuelve a la bandeja de sus solicitudes.
-    await sesion.llamar('Mis solicitudes', 'GET', url('/solicitudes'));
+    await sesion.llamar(PASO.MIS_SOLICITUDES, 'GET', url('/solicitudes'));
+
+    // 6. La persona descarga el formulario de su solicitud.
+    await descargarFormulario(sesion, url, registrada.data);
+};
+
+/**
+ * El formulario PDF de la solicitud recién registrada. Si no llega, la
+ * solicitud quedó registrada pero la persona no puede descargarlo: el usuario
+ * termina en fallo con el correlativo, para que se vea qué falló.
+ */
+const descargarFormulario = async (sesion: SesionUsuario, url: (ruta: string) => string, solicitud: SolicitudRegistrada | null) => {
+    const correlativo = solicitud?.correlativo ?? 'sin correlativo';
+    if (!solicitud?.idSolicitud) {
+        throw new Error(`La solicitud ${correlativo} se registró, pero el módulo no devolvió su identificador para descargar el formulario.`);
+    }
+    await sesion.pausa();
+    const pdf = await sesion.llamar<{ titulo: string; base64: string }>(
+        PASO.FORMULARIO_PDF,
+        'GET',
+        url(`/solicitudes/${solicitud.idSolicitud}/pdf`)
+    );
+    if (!pdf.data) {
+        throw new Error(
+            `La solicitud ${correlativo} se registró, pero la descarga del formulario respondió ${pdf.status}: ${pdf.mensaje ?? 'sin mensaje'}`
+        );
+    }
+    if (!pdf.data.base64?.startsWith(INICIO_BASE64_PDF)) {
+        throw new Error(`La solicitud ${correlativo} se registró, pero el formulario descargado no es un PDF.`);
+    }
 };

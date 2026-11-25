@@ -1,6 +1,7 @@
 import type { Ambiente } from '../../utils/constants/config/config';
 import type { Escenario, Opciones } from '../tipos';
-import { ContextoRetiro, ejecutarSolicitante, generarPdf, VARIANTES_RETIRO } from './flujo';
+import { PASO_LOGIN } from '../../motor/sesionUsuario';
+import { ContextoRetiro, ejecutarSolicitante, generarPdf, PASO, VARIANTES_RETIRO } from './flujo';
 import type { UsuarioPrueba } from '../../motor/tipos';
 import { consultarEstadoRetiroVoluntario, obtenerEstadoConvocatoria, periodoLocal } from './estado';
 import { reiniciarRetiroVoluntario } from './reinicio';
@@ -19,8 +20,8 @@ export const registroSolicitudRetiro: Escenario<ContextoRetiro> = {
     id: 'retiro-voluntario-registro',
     nombre: 'Registro de solicitudes de Retiro voluntario',
     descripcion:
-        'Cada usuario de prueba entra al SSO, abre la convocatoria vigente, adjunta sus documentos y registra la solicitud. ' +
-        'Según su variante, falla primero en la pantalla o en el backend y después completa el registro.',
+        'Cada usuario de prueba entra al SSO, abre la convocatoria vigente, adjunta sus documentos, registra la solicitud ' +
+        'y descarga el formulario de su solicitud. Según su variante, falla primero en la pantalla o en el backend y después completa el registro.',
     modulo: { id: 'RETIRO_VOLUNTARIO', nombre: 'Retiro voluntario' },
     variantes: VARIANTES_RETIRO,
     opciones: [
@@ -45,6 +46,7 @@ export const registroSolicitudRetiro: Escenario<ContextoRetiro> = {
             max: 180,
         },
     ],
+    accionesCriticas: [PASO_LOGIN, PASO.CONVOCATORIA, PASO.REQUISITOS, PASO.REGISTRO, PASO.REGISTRO_DOBLE, PASO.FORMULARIO_PDF],
     validacion:
         'Correr `scripts/validar_prueba_carga_retiro_voluntario.sql` de 2026-100-back-retiro-voluntario con `@desde_utc` igual al inicio de la corrida: ' +
         'cuadra solicitudes, correlativos, bitácora técnica y el tiempo que midió el servidor (VW_SIA_RV_TIEMPO_REGISTRO).',

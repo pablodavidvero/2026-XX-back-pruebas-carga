@@ -2,10 +2,10 @@ import { randomBytes } from 'node:crypto';
 
 import { buscarEscenario } from '../escenarios';
 import { mezclaPorDefecto, opcionesCompletas, type Escenario, type EstadoModulo, type OpcionesReinicio } from '../escenarios/tipos';
-import { Corrida, CorridaResumida, resumirCorrida } from '../interfaces/corrida.interface';
+import { Corrida, CorridaResumida, CorridaSinPeticiones, quitarPeticiones, resumirCorrida } from '../interfaces/corrida.interface';
 import { ejecutarEscenario } from '../motor/ejecutor';
-import { reporteMarkdown, resumir } from '../motor/reporte';
-import type { ParametrosCorrida, UsuarioPrueba } from '../motor/tipos';
+import { flujoDeUsuario, reporteMarkdown, resumir } from '../motor/reporte';
+import type { Medicion, ParametrosCorrida, UsuarioPrueba } from '../motor/tipos';
 import { guardarCorrida, leerCorrida, leerUsuariosPrueba, listarCorridas } from '../repositories/corridas.repository';
 import { Ambiente, config } from '../utils/constants/config/config';
 import { codigosError, errorMessages } from '../utils/constants/messages';
@@ -70,7 +70,7 @@ const correr = async (corrida: Corrida, escenario: Escenario, ambiente: Ambiente
         corrida.finUtc = ejecucion.finUtc.toISOString();
         corrida.resultados = ejecucion.resultados;
         corrida.mediciones = ejecucion.mediciones;
-        corrida.resumen = resumir(ejecucion.resultados, ejecucion.mediciones);
+        corrida.resumen = resumir(ejecucion.resultados, ejecucion.mediciones, escenario.accionesCriticas);
     } catch (error) {
         corrida.estado = 'FALLIDA';
         corrida.finUtc = new Date().toISOString();
@@ -138,6 +138,18 @@ export const obtenerCorrida = (id: string): Corrida => {
     return corrida;
 };
 
+/** La corrida para el detalle: sin las peticiones, que se piden por usuario (pueden ser miles). */
+export const obtenerCorridaSinPeticiones = (id: string): CorridaSinPeticiones => quitarPeticiones(obtenerCorrida(id));
+
+/** Las peticiones de un usuario de la corrida, en el orden en que salieron. */
+export const peticionesDeUsuario = (id: string, usuario: string): Medicion[] => {
+    const corrida = obtenerCorrida(id);
+    if (!corrida.resultados.some((resultado) => resultado.usuario === usuario)) {
+        throw new ErrorHttp(404, errorMessages.USUARIO_NO_EN_CORRIDA);
+    }
+    return flujoDeUsuario(corrida.mediciones, usuario);
+};
+
 /** Reporte en Markdown de una corrida terminada. */
 export const reporteDeCorrida = (id: string): string => {
     const corrida = obtenerCorrida(id);
@@ -151,6 +163,7 @@ export const reporteDeCorrida = (id: string): string => {
         parametros: corrida.parametros,
         resumen: corrida.resumen,
         resultados: corrida.resultados,
+        mediciones: corrida.mediciones,
         validacion: escenario?.validacion,
     });
 };

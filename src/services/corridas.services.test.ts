@@ -6,8 +6,18 @@ import type { Escenario } from '../escenarios/tipos';
 import * as ejecutor from '../motor/ejecutor';
 import { config } from '../utils/constants/config/config';
 import { ErrorHttp } from '../utils/functions/errorHttp';
+import { medicion } from '../../pruebas/fabricas';
 import { listarAmbientes, listarEscenarios } from './catalogos.services';
-import { estadoEscenario, iniciarCorrida, listarCorridasResumidas, obtenerCorrida, reiniciarEscenario, reporteDeCorrida } from './corridas.services';
+import {
+    estadoEscenario,
+    iniciarCorrida,
+    listarCorridasResumidas,
+    obtenerCorrida,
+    obtenerCorridaSinPeticiones,
+    peticionesDeUsuario,
+    reiniciarEscenario,
+    reporteDeCorrida,
+} from './corridas.services';
 
 jest.mock('../motor/ejecutor');
 
@@ -53,7 +63,7 @@ const ejecucionExitosa = {
             error: null,
         },
     ],
-    mediciones: [{ usuario: '111', variante: 'A', paso: 'Registro', status: 201, ms: 100, esperado: false, codigo: null, mensaje: null }],
+    mediciones: [medicion({ usuario: '111', variante: 'A' })],
 };
 
 const entrada = { escenario: 'prueba', ambiente: 'DE', rampaSegundos: 0, pausaMinMs: 10, pausaMaxMs: 5, opciones: {} };
@@ -178,6 +188,16 @@ describe('corridas', () => {
         const reporte = reporteDeCorrida(corrida.id);
         expect(reporte).toContain('# Escenario de prueba');
         expect(reporte).toContain('Revisar la vista.');
+    });
+
+    it('el detalle va sin peticiones y las peticiones se piden por usuario de la corrida', async () => {
+        const { corrida, terminada } = iniciarCorrida(entrada, '1');
+        await terminada;
+        const detalle = obtenerCorridaSinPeticiones(corrida.id);
+        expect(detalle).not.toHaveProperty('mediciones');
+        expect(detalle.resultados).toHaveLength(1);
+        expect(peticionesDeUsuario(corrida.id, '111')).toEqual([expect.objectContaining({ usuario: '111', paso: 'Registro', orden: 1 })]);
+        expect(() => peticionesDeUsuario(corrida.id, '999')).toThrow(expect.objectContaining({ status: 404 }));
     });
 
     it('una corrida inexistente o con id inválido es 404', () => {

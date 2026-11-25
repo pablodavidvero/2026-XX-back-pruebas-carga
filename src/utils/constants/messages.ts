@@ -8,6 +8,7 @@ export const errorMessages = {
     MODULO_SIN_URL: (modulo: string, ambiente: string) =>
         `El ambiente ${ambiente} no tiene configurada la dirección del módulo ${modulo}.`,
     CORRIDA_NO_ENCONTRADA: 'La corrida indicada no existe.',
+    USUARIO_NO_EN_CORRIDA: 'El usuario indicado no participó en la corrida.',
     CORRIDA_EN_CURSO: 'Ya hay una corrida en curso. Espere a que termine para iniciar otra.',
     SIN_USUARIOS_PRUEBA: (ambiente: string) =>
         `No hay usuarios de prueba para el ambiente ${ambiente}. Registre el archivo de usuarios en la carpeta de datos.`,

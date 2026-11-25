@@ -27,3 +27,8 @@ export interface Corrida {
 export type CorridaResumida = Omit<Corrida, 'mediciones' | 'resultados'>;
 
 export const resumirCorrida = ({ mediciones: _mediciones, resultados: _resultados, ...resto }: Corrida): CorridaResumida => resto;
+
+/** La corrida con sus resultados pero sin las peticiones, que pueden ser miles: el detalle las pide por usuario. */
+export type CorridaSinPeticiones = Omit<Corrida, 'mediciones'>;
+
+export const quitarPeticiones = ({ mediciones: _mediciones, ...resto }: Corrida): CorridaSinPeticiones => resto;

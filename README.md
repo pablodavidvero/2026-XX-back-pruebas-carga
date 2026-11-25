@@ -24,7 +24,12 @@ descarta al arrancar.
   se guarda EN_CURSO y corre en segundo plano; cada usuario que termina
   actualiza el archivo. Una corrida a la vez.
 - `datos/`: usuarios de prueba (`usuarios.<ambiente>.csv`) y corridas guardadas
-  (`corridas/<id>.json`). No se versionan.
+  (`corridas/<id>.json`, un archivo por corrida con sus resultados, su resumen y
+  cada petición). No se versionan. La carpeta se cambia con `CARPETA_DATOS`; en
+  un pod hay que montarla en un volumen o las corridas se pierden al reiniciarlo.
+- `src/motor/cuerpos.ts`: lo enviado y obtenido de cada petición se guarda
+  resumido y sin tokens, claves, base64 ni datos personales, porque los usuarios
+  de prueba se mapean a personas reales.
 
 ## Preparación
 
@@ -45,7 +50,8 @@ Todas bajo `BASE_PATH` y con el Bearer de quien usa la herramienta, salvo `/heal
 | `POST /escenarios/:id/reinicio` | Reinicia el escenario en un ambiente, por la API del módulo (501 si aún no la expone) |
 | `GET /ambientes` | Ambientes configurados, sin claves |
 | `GET /corridas` · `POST /corridas` | Historial y lanzamiento de una corrida |
-| `GET /corridas/:id` | Avance, resultados por usuario, mediciones y resumen |
+| `GET /corridas/:id` | Avance, resultados por usuario y resumen (con las acciones críticas), sin las peticiones |
+| `GET /corridas/:id/usuarios/:usuario/peticiones` | Flujo de peticiones de un usuario: orden, momento, ruta, tiempos, bytes, lo enviado y lo obtenido |
 | `GET /corridas/:id/reporte` | Reporte en Markdown |
 
 También se puede correr sin servidor: `yarn corrida --escenario retiro-voluntario-registro --ambiente DE`.

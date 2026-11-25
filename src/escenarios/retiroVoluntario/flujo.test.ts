@@ -32,7 +32,18 @@ interface Llamada {
 const ok = <T>(data: T, status = 200): Respuesta<T> => ({ status, data, codigo: null, mensaje: null });
 const error = (status: number, mensaje: string): Respuesta<never> => ({ status, data: null, codigo: null, mensaje });
 
-const crearSesion = (variante: string, opciones: { cumple?: boolean; requisitos?: Respuesta<unknown>; registros?: Respuesta<unknown>[] } = {}) => {
+/** Base64 de un PDF: empieza con "JVBER" (`%PDF-`). */
+const PDF_BASE64 = Buffer.from('%PDF-1.4 prueba').toString('base64');
+
+interface OpcionesSesion {
+    cumple?: boolean;
+    requisitos?: Respuesta<unknown>;
+    registros?: Respuesta<unknown>[];
+    /** Respuesta a la descarga del formulario; por defecto un PDF. */
+    formulario?: Respuesta<unknown>;
+}
+
+const crearSesion = (variante: string, opciones: OpcionesSesion = {}) => {
     const llamadas: Llamada[] = [];
     const registros = [...(opciones.registros ?? [])];
     const resultado = { intentosFallidos: 0 } as ResultadoUsuario;
@@ -54,8 +65,9 @@ const crearSesion = (variante: string, opciones: { cumple?: boolean; requisitos?
             if (ruta === '/requisitos') return opciones.requisitos ?? ok({ cumple: opciones.cumple ?? true });
             if (ruta === '/solicitudes' && cuerpo instanceof FormData) {
                 if (registros.length) return registros.shift();
-                return documentos < 3 ? error(400, 'Falta documento') : ok({ correlativo: 'RV-1' }, 201);
+                return documentos < 3 ? error(400, 'Falta documento') : ok({ idSolicitud: 501, correlativo: 'RV-1' }, 201);
             }
+            if (/^\/solicitudes\/\d+\/pdf$/.test(ruta)) return opciones.formulario ?? ok({ titulo: 'Solicitud.pdf', base64: PDF_BASE64 });
             return ok({}, 201);
         }),
     } as unknown as SesionUsuario;
@@ -86,8 +98,10 @@ describe('ejecutarSolicitante', () => {
             'Adjuntar documento',
             'Registro',
             'Mis solicitudes',
+            'Descarga del formulario de la solicitud',
         ]);
         expect(llamadas.find((l) => l.paso === 'Registro')?.documentos).toBe(3);
+        expect(llamadas.at(-1)?.ruta).toBe('/solicitudes/501/pdf');
         expect(sesion.marcarInicioProceso).toHaveBeenCalledTimes(1);
         expect(sesion.completar).toHaveBeenCalledWith('RV-1');
         expect(resultado.intentosFallidos).toBe(0);
@@ -130,13 +144,28 @@ describe('ejecutarSolicitante', () => {
 
     it('DOBLE_ENVIO: dos registros a la vez; basta un 201 para completar', async () => {
         const { sesion, llamadas } = crearSesion(VARIANTE.DOBLE_ENVIO, {
-            registros: [ok({ correlativo: 'RV-2' }, 201), error(409, 'Duplicada')],
+            registros: [ok({ idSolicitud: 502, correlativo: 'RV-2' }, 201), error(409, 'Duplicada')],
         });
         await ejecutarSolicitante(sesion, contexto);
 
         expect(llamadas.filter((l) => l.paso === 'Registro (doble envío)')).toHaveLength(2);
         expect(llamadas.filter((l) => l.paso === 'Registro (doble envío)').every((l) => l.esperados.includes(409))).toBe(true);
         expect(sesion.completar).toHaveBeenCalledWith('RV-2');
+        expect(llamadas.at(-1)?.ruta).toBe('/solicitudes/502/pdf');
+    });
+
+    it('si el formulario no se descarga, la solicitud queda registrada pero el usuario falla con el correlativo', async () => {
+        const sinFormulario = crearSesion(VARIANTE.DIRECTO, { formulario: error(500, 'No se generó') });
+        await expect(ejecutarSolicitante(sinFormulario.sesion, contexto)).rejects.toThrow(
+            'La solicitud RV-1 se registró, pero la descarga del formulario respondió 500: No se generó'
+        );
+        expect(sinFormulario.sesion.completar).toHaveBeenCalledWith('RV-1');
+
+        const noEsPdf = crearSesion(VARIANTE.DIRECTO, { formulario: ok({ titulo: 'x', base64: 'aG9sYQ==' }) });
+        await expect(ejecutarSolicitante(noEsPdf.sesion, contexto)).rejects.toThrow('el formulario descargado no es un PDF');
+
+        const sinId = crearSesion(VARIANTE.DIRECTO, { registros: [ok({ correlativo: 'RV-7' }, 201)] });
+        await expect(ejecutarSolicitante(sinId.sesion, contexto)).rejects.toThrow('no devolvió su identificador');
     });
 
     it('quien no cumple requisitos intenta una vez esperando 422 y queda rechazado', async () => {
@@ -204,7 +233,7 @@ describe('variantes de período', () => {
 
     it('antes de la apertura: el envío es rechazado (409), espera la apertura y registra', async () => {
         const { sesion, llamadas, resultado } = crearSesion(VARIANTE.ANTES_DE_ABRIR, {
-            registros: [error(409, 'No recibe'), ok({ correlativo: 'RV-9' }, 201)],
+            registros: [error(409, 'No recibe'), ok({ idSolicitud: 509, correlativo: 'RV-9' }, 201)],
         });
         await ejecutarSolicitante(sesion, conPeriodo(AHORA + 60_000, AHORA + 600_000));
         expect(llamadas.find((l) => l.paso === 'Ingreso al formulario')?.esperados).toEqual([409]);

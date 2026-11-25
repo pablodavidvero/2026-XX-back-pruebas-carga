@@ -40,6 +40,11 @@ export interface Escenario<C = unknown> {
     };
     variantes: VarianteEscenario[];
     opciones: OpcionEscenario[];
+    /**
+     * Nombres de los pasos que se reportan aparte como acciones críticas, en el
+     * orden en que se muestran (p. ej. login, registro, descarga del comprobante).
+     */
+    accionesCriticas?: string[];
     /** Qué revisar después de la corrida (script SQL, vista), para el reporte. */
     validacion?: string;
     /** Cómo se deja el módulo listo para repetir la prueba mientras no exponga `reiniciar`. */

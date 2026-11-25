@@ -17,7 +17,7 @@ const ambiente: Ambiente = {
 };
 const parametros = { pausaMinMs: 0, pausaMaxMs: 1 };
 
-const respuestaJson = (status: number, cuerpo: unknown) => ({ status, json: async () => cuerpo }) as unknown as Response;
+const respuestaJson = (status: number, cuerpo: unknown) => ({ status, text: async () => JSON.stringify(cuerpo) }) as unknown as Response;
 
 describe('crearSesionUsuario', () => {
     const fetchMock = jest.fn<Promise<Response>, [string | URL | Request, RequestInit?]>();
@@ -42,6 +42,38 @@ describe('crearSesionUsuario', () => {
         expect(sesion.resultado.cui).toBe('111');
     });
 
+    it('anota el flujo de cada petición: orden, ruta, tiempos, bytes y lo enviado y obtenido sin datos sensibles', async () => {
+        fetchMock.mockResolvedValue(respuestaJson(200, { valid: true, data: { nombre: 'Persona Real', cumple: true, base64: 'JVBERi0xLjQ=' } }));
+        const sesion = await crearSesionUsuario(ambiente, { usuario: '111', clave: 'secreta' }, 'DIRECTO', parametros, mediciones);
+
+        await sesion.llamar('Requisitos', 'POST', 'https://m-de.mp.gob.gt/modulo/requisitos?x=1', { nip: '123', motivo: 'A' });
+
+        const [login, requisitos] = mediciones;
+        expect(login).toMatchObject({ orden: 1, metodo: 'POST', ruta: '/oauth/user/token', bytesEnviados: null });
+        expect(login.enviado).toContain('"password": "[oculto]"');
+        expect(login.enviado).not.toContain('secreta');
+        expect(requisitos).toMatchObject({ orden: 2, metodo: 'POST', ruta: '/modulo/requisitos', status: 200, bytesEnviados: 26 });
+        expect(requisitos.bytesRecibidos).toBeGreaterThan(0);
+        expect(requisitos.msEspera).toBeLessThanOrEqual(requisitos.ms);
+        expect(requisitos.msRecepcion).toBeCloseTo(requisitos.ms - requisitos.msEspera);
+        expect(requisitos.desdeInicioMs).toBeGreaterThanOrEqual(login.desdeInicioMs);
+        expect(Date.parse(requisitos.inicioUtc)).not.toBeNaN();
+        expect(requisitos.enviado).toContain('"nip": "[dato personal]"');
+        expect(requisitos.obtenido).toContain('"nombre": "[dato personal]"');
+        expect(requisitos.obtenido).toContain('"base64": "[base64');
+        expect(requisitos.obtenido).not.toContain('Persona Real');
+    });
+
+    it('una respuesta que no es JSON se anota como texto, sin datos', async () => {
+        fetchMock.mockResolvedValue({ status: 502, text: async () => '<html>Bad gateway</html>' } as unknown as Response);
+        const sesion = await crearSesionUsuario(ambiente, { usuario: '111', clave: 'c' }, 'DIRECTO', parametros, mediciones);
+
+        const respuesta = await sesion.llamar('Consulta', 'GET', 'https://m-de.mp.gob.gt/ruta');
+
+        expect(respuesta).toEqual({ status: 502, data: null, codigo: null, mensaje: null });
+        expect(mediciones[1]).toMatchObject({ status: 502, obtenido: '<html>Bad gateway</html>', enviado: null, bytesEnviados: null });
+    });
+
     it('un multipart va sin Content-Type propio y con tiempo de espera largo', async () => {
         fetchMock.mockResolvedValue(respuestaJson(201, { valid: true, data: { correlativo: 'R-1' } }));
         const sesion = await crearSesionUsuario(ambiente, { usuario: '111', clave: 'c' }, 'DIRECTO', parametros, mediciones);
@@ -53,6 +85,7 @@ describe('crearSesionUsuario', () => {
         const init = fetchMock.mock.calls[0][1];
         expect((init?.headers as Record<string, string>)['Content-Type']).toBeUndefined();
         expect(init?.body).toBe(formulario);
+        expect(mediciones[1]).toMatchObject({ bytesEnviados: 2, enviado: '{\n  "datos": {}\n}' });
     });
 
     it('una falla esperada se anota como tal, con código y mensaje', async () => {
@@ -72,7 +105,8 @@ describe('crearSesionUsuario', () => {
         const respuesta = await sesion.llamar('Consulta', 'GET', 'https://m-de.mp.gob.gt/ruta');
 
         expect(respuesta.status).toBe(0);
-        expect(mediciones[1]).toMatchObject({ status: 0, esperado: false, mensaje: 'fetch failed' });
+        expect(mediciones[1]).toMatchObject({ status: 0, esperado: false, mensaje: 'fetch failed', bytesRecibidos: null, obtenido: null });
+        expect(mediciones[1].msEspera).toBe(mediciones[1].ms);
     });
 
     it('mide el proceso entre marcarInicioProceso y completar, y suma las pausas', async () => {
